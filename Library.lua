@@ -2,7 +2,7 @@
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local Http = game:GetService("HttpService")
-local Library = { Version = "1.4.0" }
+local Library = { Version = "1.4.1" }
 local Window, Tab, Section = {}, {}, {}
 Window.__index, Tab.__index, Section.__index = Window, Tab, Section
 local C = {
@@ -28,6 +28,8 @@ local function button(parent, x, y, w, h, z)
         Text = "", BackgroundTransparency = 1, AutoButtonColor = false, ZIndex = z or 5 })
 end
 local function gradient(obj, top, bottom, rotation)
+    -- UIGradient multiplies its colors by the GuiObject color. Keep the base white.
+    obj.BackgroundColor3 = Color3.new(1, 1, 1)
     return create("UIGradient", obj, { Color = ColorSequence.new(top, bottom), Rotation = rotation or 90 })
 end
 local function finite(n) return type(n) == "number" and n == n and math.abs(n) < math.huge end
