@@ -2,7 +2,7 @@
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local Http = game:GetService("HttpService")
-local Library = { Version = "1.4.2" }
+local Library = { Version = "1.4.3" }
 local Window, Tab, Section = {}, {}, {}
 Window.__index, Tab.__index, Section.__index = Window, Tab, Section
 local C = {
@@ -459,9 +459,9 @@ end
 function Section:Toggle(options)
     options = options or {}
     local row, w = self:_row(17), self.Window
-    local shadow = frame(row, 1, 7, 6, 6, Color3.fromRGB(5, 5, 5), 4)
+    local shadow = frame(row, 1, 6, 7, 7, Color3.fromRGB(5, 5, 5), 4)
     shadow.BackgroundTransparency = 0.2
-    local box = frame(row, 0, 6, 6, 6, C.Field, 5)
+    local box = frame(row, 0, 5, 7, 7, C.Field, 5)
     create("UIStroke", box, { Color = Color3.fromRGB(17, 17, 17), Thickness = 1 })
     local title = label(w, row, options.Name or "toggle", 12, 0, self:Width() - 12)
     title.Size = UDim2.new(1, -12, 0, 16); title.TextTruncate = Enum.TextTruncate.AtEnd
@@ -506,7 +506,7 @@ function Section:Slider(options)
     end)
     control:Set(options.Default or lo, true)
     layout(w, function()
-        local width = math.min(options.Width or self:Width() - 69, self:Width() - 4)
+        local width = math.min(options.Width or 136, self:Width() - 4)
         local valueWidth = math.max(35, #valueLabel.Text * w.TextSize * 0.55)
         title.Size = UDim2.fromOffset(math.max(0, width - valueWidth - 4), 16)
         valueLabel.Size = UDim2.fromOffset(width, 16)
@@ -523,7 +523,7 @@ end
 function Section:Dropdown(options)
     options = options or {}
     local row, w = self:_row(39), self.Window
-    local items, width = table.clone(options.Items or {}), options.Width or self:Width() - 69
+    local items, width = table.clone(options.Items or {}), options.Width or 136
     assert(#items > 0, "Dropdown requires items")
     for _, item in ipairs(items) do assert(type(item) == "string", "Dropdown items must be strings") end
     local caption = label(w, row, options.Name or "select", 0, 0, width)
@@ -536,7 +536,7 @@ function Section:Dropdown(options)
     hit.Size = UDim2.fromScale(1, 1)
     text.Size = UDim2.new(1, -8, 1, 0)
     layout(w, function()
-        width = math.min(options.Width or self:Width() - 69, self:Width() - 4)
+        width = math.min(options.Width or 136, self:Width() - 4)
         field.Size = UDim2.fromOffset(width, 18)
         caption.Size = UDim2.fromOffset(width, 16)
     end)
@@ -751,7 +751,7 @@ function Section:Textbox(options)
         Font = Enum.Font.Arial, TextXAlignment = Enum.TextXAlignment.Left, ClearTextOnFocus = false, ZIndex = 5 })
     if w.Font then input.FontFace = w.Font end
     textShadow(w, input)
-    layout(w, function() field.Size = UDim2.fromOffset(math.min(options.Width or self:Width() - 69, self:Width() - 4), 18) end)
+    layout(w, function() field.Size = UDim2.fromOffset(math.min(options.Width or 136, self:Width() - 4), 18) end)
     local control = self:_control(options, "text", function(v)
         if type(v) == "string" and #v <= (options.MaxLength or 256) then return v end
         return nil, "Invalid text length/type"
@@ -767,11 +767,11 @@ end
 function Section:Button(options)
     options = options or {}
     local row, w = self:_row(21), self.Window
-    local b = button(row, 0, 1, options.Width or self:Width() - 69, 18, 5)
+    local b = button(row, 0, 1, options.Width or 136, 18, 5)
     outline(b)
-    layout(w, function() b.Size = UDim2.fromOffset(math.min(options.Width or self:Width() - 69, self:Width() - 4), 18) end)
+    layout(w, function() b.Size = UDim2.fromOffset(math.min(options.Width or 136, self:Width() - 4), 18) end)
     b.BackgroundTransparency = 0; b.BackgroundColor3 = C.Field
-    gradient(b, Color3.new(1, 1, 1), Color3.fromRGB(180, 180, 180))
+    gradient(b, Color3.fromRGB(39, 39, 39), Color3.fromRGB(27, 27, 27))
     local text = label(w, b, options.Name or "button", 4, 1, b.Size.X.Offset - 8, false, 6)
     text.Size = UDim2.new(1, -8, 0, 16)
     text.TextXAlignment = Enum.TextXAlignment.Center
