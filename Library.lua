@@ -2,13 +2,13 @@
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local Http = game:GetService("HttpService")
-local Library = { Version = "1.4.1" }
+local Library = { Version = "1.4.2" }
 local Window, Tab, Section = {}, {}, {}
 Window.__index, Tab.__index, Section.__index = Window, Tab, Section
 local C = {
-    Background = Color3.fromRGB(22, 20, 22), Border = Color3.fromRGB(35, 33, 35),
-    Text = Color3.fromRGB(235, 235, 235), Muted = Color3.fromRGB(103, 100, 102),
-    Field = Color3.fromRGB(31, 29, 31), Accent = Color3.fromRGB(0, 211, 159),
+    Background = Color3.fromRGB(19, 19, 19), Border = Color3.fromRGB(34, 34, 34),
+    Text = Color3.fromRGB(235, 235, 235), Muted = Color3.fromRGB(100, 100, 100),
+    Field = Color3.fromRGB(30, 30, 30), Accent = Color3.fromRGB(0, 211, 159),
 }
 local function create(class, parent, properties)
     local obj = Instance.new(class)
@@ -215,7 +215,7 @@ function Library:CreateWindow(options)
         DisplayOrder = options.DisplayOrder or 100, ZIndexBehavior = Enum.ZIndexBehavior.Global })
     w.Root = frame(w.Gui, 0, 0, w.Width, w.Height, C.Background, 1)
     w.Root.Position = options.Position or UDim2.new(0.5, -w.Width / 2, 0.5, -w.Height / 2)
-    gradient(w.Root, Color3.fromRGB(26, 24, 26), Color3.fromRGB(20, 19, 21))
+    gradient(w.Root, Color3.fromRGB(21, 21, 21), Color3.fromRGB(18, 18, 18))
     local screen = viewport(w)
     local initial = w.Root.Position
     w:_place(screen.X * initial.X.Scale + initial.X.Offset, screen.Y * initial.Y.Scale + initial.Y.Offset)
@@ -385,7 +385,7 @@ function Window:Tab(name)
             AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y, ZIndex = 2 })
         tab.Columns[col].Position = UDim2.new((col - 1) * 0.5, (col - 1) * 3, 0, 0)
         tab.Columns[col].Size = UDim2.new(0.5, -3, 1, 0)
-        outline(tab.Columns[col], Color3.fromRGB(23, 21, 22))
+        outline(tab.Columns[col], Color3.fromRGB(23, 23, 23))
     end
     table.insert(self._tabs, tab)
     connect(self, tab.Button.MouseButton1Click, function() tab:Select() end)
@@ -410,7 +410,7 @@ function Tab:Section(options)
     section.Frame = frame(self.Columns[col], 10, y, section:Width(), height, C.Background, 3)
     section.Frame.Size = UDim2.new(1, -20, 0, height)
     section.Frame.ClipsDescendants = true
-    gradient(section.Frame, Color3.fromRGB(24, 22, 24), Color3.fromRGB(20, 19, 21))
+    gradient(section.Frame, Color3.fromRGB(20, 20, 20), Color3.fromRGB(18, 18, 18))
     local title = label(self.Window, section.Frame, section.Name, 0, 0, section:Width(), true)
     title.Size = UDim2.new(1, 0, 0, 16)
     return section
@@ -462,7 +462,7 @@ function Section:Toggle(options)
     local shadow = frame(row, 1, 7, 6, 6, Color3.fromRGB(5, 5, 5), 4)
     shadow.BackgroundTransparency = 0.2
     local box = frame(row, 0, 6, 6, 6, C.Field, 5)
-    create("UIStroke", box, { Color = Color3.fromRGB(17, 16, 18), Thickness = 1 })
+    create("UIStroke", box, { Color = Color3.fromRGB(17, 17, 17), Thickness = 1 })
     local title = label(w, row, options.Name or "toggle", 12, 0, self:Width() - 12)
     title.Size = UDim2.new(1, -12, 0, 16); title.TextTruncate = Enum.TextTruncate.AtEnd
     local hit = button(row, 0, 0, self:Width(), 17, 5)
@@ -492,8 +492,8 @@ function Section:Slider(options)
     title.TextTruncate = Enum.TextTruncate.AtEnd
     local valueLabel = label(w, row, "", 0, 0, 100)
     valueLabel.TextXAlignment = Enum.TextXAlignment.Right
-    local track = frame(row, 0, 18, 100, 3, Color3.fromRGB(12, 11, 13), 4)
-    gradient(track, Color3.fromRGB(29, 27, 30), Color3.fromRGB(9, 9, 10))
+    local track = frame(row, 0, 18, 100, 3, Color3.fromRGB(12, 12, 12), 4)
+    gradient(track, Color3.fromRGB(28, 28, 28), Color3.fromRGB(9, 9, 9))
     local fill = frame(track, 0, 0, 0, 3, w.Accent, 5)
     gradient(fill, Color3.fromRGB(0, 175, 139), Color3.fromRGB(0, 221, 169), 0)
     local hit = button(row, 0, 0, 100, 23, 6)
@@ -530,7 +530,7 @@ function Section:Dropdown(options)
     caption.TextTruncate = Enum.TextTruncate.AtEnd
     local field = frame(row, 0, 18, width, 18, C.Field, 4)
     -- Flat field, matching the reference
-    gradient(field, Color3.fromRGB(35, 33, 35), Color3.fromRGB(27, 25, 27))
+    gradient(field, Color3.fromRGB(34, 34, 34), Color3.fromRGB(27, 27, 27))
     local text = label(w, field, "", 4, 0, width - 8, false, 5)
     local hit = button(field, 0, 0, width, 18, 6)
     hit.Size = UDim2.fromScale(1, 1)
