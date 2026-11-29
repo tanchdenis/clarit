@@ -2061,14 +2061,15 @@ local esp = visuals:Section({ Name = "players", Side = "left", Height = 640 })
 local enabled = esp:Toggle({ Name = "Enabled", Flag = "esp_enabled", Default = false })
 enabled:Keybind({ Flag = "esp_bind", Key = "None", Mode = "toggle",
     OnActive = function(active) enabled:Set(active) end })
-esp:Toggle({ Name = "Name", Flag = "esp_name", Default = true }):Colorbox({ Flag = "esp_name_color", Default = Color3.fromRGB(255,255,255), Alpha = 1 })
+esp:Toggle({ Name = "Name", Flag = "esp_name", Default = true }):Colorbox({ Flag = "esp_name_color", Default = Color3.fromRGB(255,255,255), Alpha = 0.35 })
 esp:Toggle({ Name = "Skeleton", Flag = "esp_skeleton" }):Colorbox({ Flag = "esp_skeleton_color", Default = Color3.fromRGB(255,255,255), Alpha = 1 })
-esp:Toggle({ Name = "Weapon", Flag = "esp_weapon" }):Colorbox({ Flag = "esp_weapon_color", Default = Color3.fromRGB(255,255,255), Alpha = 1 })
+esp:Toggle({ Name = "Weapon", Flag = "esp_weapon" }):Colorbox({ Flag = "esp_weapon_color", Default = Color3.fromRGB(255,255,255), Alpha = 0.35 })
 esp:Toggle({ Name = "Weapon Icon", Flag = "esp_weapon_icon" }):Colorbox({ Flag = "esp_weapon_icon_color", Default = Color3.fromRGB(255,255,255), Alpha = 1 })
+esp:Toggle({ Name = "Distance", Flag = "esp_distance" }):Colorbox({ Flag = "esp_distance_color", Default = Color3.new(1,1,1), Alpha = 0.35 })
 local ammoToggle = esp:Toggle({ Name = "Ammo bar", Flag = "esp_ammo_bar" })
 local ammoType = esp:Dropdown({ Name = "Ammo bar type", Flag = "esp_ammo_bar_type",
     Items = { "static", "dynamic", "gradient" }, Default = "static" })
-esp:Toggle({ Name = "Ammo text", Flag = "esp_ammo_text" }):Colorbox({ Flag = "esp_ammo_text_color", Default = Color3.fromRGB(255,255,255), Alpha = 1 })
+esp:Toggle({ Name = "Ammo text", Flag = "esp_ammo_text" }):Colorbox({ Flag = "esp_ammo_text_color", Default = Color3.fromRGB(255,255,255), Alpha = 0.35 })
 esp:Toggle({ Name = "Box", Flag = "esp_box", Default = true }):Colorbox({ Flag = "esp_box_color", Default = Color3.fromRGB(255,255,255), Alpha = 1 })
 local boxType = esp:Dropdown({ Name = "Box type", Flag = "esp_box_type",
     Items = { "box", "corner" }, Default = "box" })
@@ -2095,7 +2096,7 @@ boxType.Callback = cornerVisibility
 local healthToggle = esp:Toggle({ Name = "Health Bar", Flag = "esp_health_bar" })
 local healthType = esp:Dropdown({ Name = "Health bar type", Flag = "esp_health_bar_type",
     Items = { "static", "dynamic", "gradient" }, Default = "dynamic" })
-esp:Toggle({ Name = "Health Text", Flag = "esp_health_text", Default = true }):Colorbox({ Flag = "esp_health_text_color", Default = Color3.fromRGB(255,255,255), Alpha = 1 })
+esp:Toggle({ Name = "Health Text", Flag = "esp_health_text", Default = true }):Colorbox({ Flag = "esp_health_text_color", Default = Color3.fromRGB(255,255,255), Alpha = 0.35 })
 for _, child in ipairs(esp.Frame:GetChildren()) do
     if child:IsA("Frame") and child.Position.Y.Offset > cornerY then
         table.insert(laterRows, { Row = child, X = child.Position.X.Offset, Y = child.Position.Y.Offset })
@@ -3633,18 +3634,18 @@ if not plr_instance.Preview then
     end
 end
 -- Alpha is opacity in Clarity and transparency in vec2. Keep effects coupled.
-for _,text in ipairs({main_weapon,ammo_count_text,main_health_text}) do
+for _,text in ipairs({main_distance,main_weapon,ammo_count_text,main_health_text}) do
     text.TextStrokeTransparency=text.TextTransparency
 end
 local iconAlpha=weapon_icon_image.ImageTransparency
 plr.weapon_icon_shadow_image.ImageTransparency=1-(1-iconAlpha)*(1-.35)
 for _,outline in ipairs(plr.weapon_icon_outline_images) do outline.ImageTransparency=iconAlpha end
 local hpAlpha=settings.health_bar_type=='Gradient' and math.min(settings.health_bar_color[4],settings.health_bar_color[5],settings.health_bar_color[6]) or health_bar_thing.BackgroundTransparency
-health_bar_outline.Transparency=hpAlpha
-health_bar_holder.BackgroundTransparency=hpAlpha
+health_bar_outline.Transparency=1-.35*(1-hpAlpha)
+health_bar_holder.BackgroundTransparency=1-.35*(1-hpAlpha)
 local ammoAlpha=settings.ammo_bar_type=='Gradient' and math.min(settings.ammo_color[4],settings.ammo_color[5],settings.ammo_color[6]) or ammo_bar_thing.BackgroundTransparency
-ammo_bar_outline.Transparency=ammoAlpha
-ammo_bar_holder.BackgroundTransparency=ammoAlpha
+ammo_bar_outline.Transparency=1-.35*(1-ammoAlpha)
+ammo_bar_holder.BackgroundTransparency=1-.35*(1-ammoAlpha)
 local function effectAlpha(outlineGradient,trackGradient,outline,track,palette,gradientMode,reverse)
     outlineGradient.Enabled=gradientMode;trackGradient.Enabled=gradientMode
     if gradientMode then
@@ -3652,7 +3653,7 @@ local function effectAlpha(outlineGradient,trackGradient,outline,track,palette,g
         if reverse then a,c=c,a end
         local sequence=NumberSequence.new{NumberSequenceKeypoint.new(0,a),NumberSequenceKeypoint.new(.5,b),NumberSequenceKeypoint.new(1,c)}
         outlineGradient.Transparency=sequence;trackGradient.Transparency=sequence
-        outline.Transparency=0;track.BackgroundTransparency=0
+        outline.Transparency=.65;track.BackgroundTransparency=.65
     end
 end
 effectAlpha(hpOutlineAlpha,hpTrackAlpha,health_bar_outline,health_bar_holder,settings.health_bar_color,settings.health_bar_type=='Gradient',false)
@@ -4708,7 +4709,7 @@ end
 
 -- Translate Clarity controls into vec2's native profile without maintaining a
 -- separate preview renderer. Both surfaces read this exact same profile.
-local mapping={enabled='esp_enabled',name='esp_name',skeleton='esp_skeleton',weapon='esp_weapon',weapon_icon='esp_weapon_icon',ammo_bar='esp_ammo_bar',ammo_count='esp_ammo_text',box='esp_box',box_fill='esp_box_fill',box_glow='esp_box_glow',health_bar='esp_health_bar',health_text='esp_health_text'}
+local mapping={enabled='esp_enabled',name='esp_name',distance='esp_distance',skeleton='esp_skeleton',weapon='esp_weapon',weapon_icon='esp_weapon_icon',ammo_bar='esp_ammo_bar',ammo_count='esp_ammo_text',box='esp_box',box_fill='esp_box_fill',box_glow='esp_box_glow',health_bar='esp_health_bar',health_text='esp_health_text'}
 local revision=''
 local function syncProfile()
     local profile=esp_table.settings.enemy
@@ -4729,7 +4730,7 @@ local function syncProfile()
         table.insert(signature,tostring(c)..':'..tostring(a))
         return c,a
     end
-    for key,flag in pairs({name_color='esp_name_color',skeleton_color='esp_skeleton_color',weapon_color='esp_weapon_color',weapon_icon_color='esp_weapon_icon_color',ammo_count_color='esp_ammo_text_color',health_text_color='esp_health_text_color'}) do
+    for key,flag in pairs({name_color='esp_name_color',distance_color='esp_distance_color',skeleton_color='esp_skeleton_color',weapon_color='esp_weapon_color',weapon_icon_color='esp_weapon_icon_color',ammo_count_color='esp_ammo_text_color',health_text_color='esp_health_text_color'}) do
         local c,a=color(flag,Color3.new(1,1,1));profile[key]={c,a}
     end
     local box,boxAlpha=color('esp_box_color',Color3.new(1,1,1))
