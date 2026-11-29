@@ -1062,6 +1062,7 @@ function Section:_colorpicker(options, row, toggleHit)
     end)
     control:Set({ Color = options.Default or w.Accent, Alpha = options.Alpha or 1 }, true)
 
+    control.Holder = holder
     local function pasteColor()
         local c, a = parseColor(pasteText())
         if not c then c, a = parseColor(clipboardFallback) end
@@ -1920,6 +1921,7 @@ function Section:Preview(options)
 
     local preview = { Viewport = viewport, Model = modelControl, Name = nameControl, Emote = emoteControl,
         Speed = speedControl, Loop = loopControl }
+    function preview:GetModel() return current end
     function preview:Refresh() reload() end
     function preview:SetView(yaw, pitch)
         orbit.ty = yaw or orbit.ty
@@ -2059,24 +2061,24 @@ local esp = visuals:Section({ Name = "players", Side = "left", Height = 640 })
 local enabled = esp:Toggle({ Name = "Enabled", Flag = "esp_enabled", Default = false })
 enabled:Keybind({ Flag = "esp_bind", Key = "None", Mode = "toggle",
     OnActive = function(active) enabled:Set(active) end })
-esp:Toggle({ Name = "Name", Flag = "esp_name", Default = true })
-esp:Toggle({ Name = "Skeleton", Flag = "esp_skeleton" })
-esp:Toggle({ Name = "Weapon", Flag = "esp_weapon" })
-esp:Toggle({ Name = "Weapon Icon", Flag = "esp_weapon_icon" })
-esp:Toggle({ Name = "Ammo bar", Flag = "esp_ammo_bar" })
-esp:Dropdown({ Name = "Ammo bar type", Flag = "esp_ammo_bar_type",
+esp:Toggle({ Name = "Name", Flag = "esp_name", Default = true }):Colorbox({ Flag = "esp_name_color", Default = Color3.fromRGB(255,255,255), Alpha = 1 })
+esp:Toggle({ Name = "Skeleton", Flag = "esp_skeleton" }):Colorbox({ Flag = "esp_skeleton_color", Default = Color3.fromRGB(255,255,255), Alpha = 1 })
+esp:Toggle({ Name = "Weapon", Flag = "esp_weapon" }):Colorbox({ Flag = "esp_weapon_color", Default = Color3.fromRGB(255,255,255), Alpha = 1 })
+esp:Toggle({ Name = "Weapon Icon", Flag = "esp_weapon_icon" }):Colorbox({ Flag = "esp_weapon_icon_color", Default = Color3.fromRGB(255,255,255), Alpha = 1 })
+local ammoToggle = esp:Toggle({ Name = "Ammo bar", Flag = "esp_ammo_bar" })
+local ammoType = esp:Dropdown({ Name = "Ammo bar type", Flag = "esp_ammo_bar_type",
     Items = { "static", "dynamic", "gradient" }, Default = "static" })
-esp:Toggle({ Name = "Ammo text", Flag = "esp_ammo_text" })
-esp:Toggle({ Name = "Box", Flag = "esp_box", Default = true })
+esp:Toggle({ Name = "Ammo text", Flag = "esp_ammo_text" }):Colorbox({ Flag = "esp_ammo_text_color", Default = Color3.fromRGB(255,255,255), Alpha = 1 })
+esp:Toggle({ Name = "Box", Flag = "esp_box", Default = true }):Colorbox({ Flag = "esp_box_color", Default = Color3.fromRGB(255,255,255), Alpha = 1 })
 local boxType = esp:Dropdown({ Name = "Box type", Flag = "esp_box_type",
     Items = { "box", "corner" }, Default = "box" })
 esp:Dropdown({ Name = "Box sizing", Flag = "esp_box_sizing",
     Items = { "bounding", "static" }, Default = "bounding" })
-esp:Toggle({ Name = "Box fill", Flag = "esp_box_fill" })
-esp:Toggle({ Name = "Box glow", Flag = "esp_box_glow" })
+esp:Toggle({ Name = "Box fill", Flag = "esp_box_fill" }):Colorbox({ Flag = "esp_box_fill_color", Default = Color3.fromRGB(80,170,255), Alpha = 0.25 })
+esp:Toggle({ Name = "Box glow", Flag = "esp_box_glow" }):Colorbox({ Flag = "esp_box_glow_color", Default = Color3.fromRGB(255,255,255), Alpha = 0.2 })
 local cornerY = esp._y
-esp:Slider({ Name = "Corner Size", Flag = "esp_corner_size", Min = 10, Max = 50,
-    Default = 25, Suffix = "%" })
+esp:Slider({ Name = "Corner Size", Flag = "esp_corner_size", Min = 10, Max = 40,
+    Default = 24, Suffix = "%" })
 local cornerRow
 for _, child in ipairs(esp.Frame:GetChildren()) do
     if child:IsA("Frame") and child.Position.Y.Offset == cornerY then cornerRow = child end
@@ -2090,264 +2092,2722 @@ local function cornerVisibility()
     end
 end
 boxType.Callback = cornerVisibility
-esp:Toggle({ Name = "Health Bar", Flag = "esp_health_bar" })
-esp:Dropdown({ Name = "Health bar type", Flag = "esp_health_bar_type",
+local healthToggle = esp:Toggle({ Name = "Health Bar", Flag = "esp_health_bar" })
+local healthType = esp:Dropdown({ Name = "Health bar type", Flag = "esp_health_bar_type",
     Items = { "static", "dynamic", "gradient" }, Default = "dynamic" })
-esp:Toggle({ Name = "Health Text", Flag = "esp_health_text", Default = true })
+esp:Toggle({ Name = "Health Text", Flag = "esp_health_text", Default = true }):Colorbox({ Flag = "esp_health_text_color", Default = Color3.fromRGB(255,255,255), Alpha = 1 })
 for _, child in ipairs(esp.Frame:GetChildren()) do
     if child:IsA("Frame") and child.Position.Y.Offset > cornerY then
         table.insert(laterRows, { Row = child, X = child.Position.X.Offset, Y = child.Position.Y.Offset })
     end
 end
 cornerVisibility()
-local previewSection = visuals:Section({ Name = "preview", Side = "right", Height = 285 })
--- Clarity ESP: one painter is used for both live players and the preview.
-local EspPlayers = game:GetService("Players")
-local EspRun = game:GetService("RunService")
-local EspCamera = workspace.CurrentCamera
-local EspSmallFont = Enum.Font.Code
-local EspSmallFace
-do
-    local ok, face = pcall(function()
-        local path = "clarity-ui/assets/smallest_pixel-7.ttf"
-        local family = "clarity-ui/assets/smallest_pixel.font"
-        if type(writefile) ~= "function" or type(getcustomasset or getsynasset) ~= "function" then return end
-        local asset = getcustomasset or getsynasset
-        if type(makefolder) == "function" then pcall(makefolder, "clarity-ui"); pcall(makefolder, "clarity-ui/assets") end
-        if not isfile or not isfile(path) then
-            writefile(path, game:HttpGet("https://raw.githubusercontent.com/i77lhm/storage/main/fonts/smallest_pixel-7.ttf"))
-        end
-        writefile(family, game:GetService("HttpService"):JSONEncode({name="Clarity Smallest Pixel",faces={
-            {name="Regular",weight=400,style="normal",assetId=asset(path)}
-        }}))
-        return Font.new(asset(family))
-    end)
-    if ok then EspSmallFace = face end
+local previewSection = visuals:Section({ Name = "preview", Side = "right", Height = 392 })
+
+-- Three swatches share the toggle row; no extra toggles or rows.
+local function barColors(toggle, typeControl, prefix, fullColor)
+    local colors={}
+    for i,color in ipairs({fullColor,Color3.fromRGB(255,200,0),Color3.fromRGB(255,70,70)}) do
+        colors[i]=toggle:Colorbox({Flag=prefix..'_color'..i,Default=color})
+    end
+    local function refresh()
+        local three=typeControl.Value~='static'
+        for i,c in ipairs(colors) do c.Holder.Visible=three or i==1 end
+        local info=window._rowInfo[toggle.Row]
+        local width=three and 78 or 26
+        info.Reserved=width
+        info.Hit.Size=UDim2.new(1,-width,0,17)
+        info.Label.Size=UDim2.new(1,-width-15,0,16)
+    end
+    typeControl.Callback=refresh
+    refresh()
 end
-local function ui(class,parent,props)
+barColors(ammoToggle,ammoType,'esp_ammo',Color3.fromRGB(80,170,255))
+barColors(healthToggle,healthType,'esp_health',Color3.fromRGB(0,255,42))
+local modelPreview = previewSection:Preview({ Flag = "preview" })
+window.ESPPreview=modelPreview
+-- ESP renderer and model/data adapters extracted from the supplied vec2 rewrite.
+-- Clarity supplies controls, lifecycle and a camera adapter for its ORIGINAL model preview.
+;(function()
+
+local RunService=game:GetService('RunService')
+local Library={Flags={}}
+local RuntimeSession={}
+local runtimeObjects={}
+local function TrackConnection(c) table.insert(window._connections,c);return c end
+local function TrackRuntimeObject(o) table.insert(runtimeObjects,o);return o end
+local function getTargetingColor() return nil end
+local esp_container=TrackRuntimeObject(Instance.new('ScreenGui'))
+esp_container.Name='ClarityVec2ESP'
+esp_container.ResetOnSpawn=false
+esp_container.IgnoreGuiInset=true
+esp_container.DisplayOrder=10000
+esp_container.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
+esp_container.Parent=game:GetService('Players').LocalPlayer:WaitForChild('PlayerGui')
+local previewOverlay=Instance.new('Frame')
+previewOverlay.Name='Vec2ESPOverlay'
+previewOverlay.BackgroundTransparency=1
+previewOverlay.Size=UDim2.fromScale(1,1)
+previewOverlay.ClipsDescendants=true
+previewOverlay.ZIndex=12
+previewOverlay.Parent=modelPreview.Viewport.Parent
+local function previewCamera()
+    local camera=modelPreview.Viewport.CurrentCamera
+    local size=modelPreview.Viewport.AbsoluteSize
+    local adapter={CFrame=camera.CFrame,ViewportSize=size,FieldOfView=camera.FieldOfView}
+    function adapter:WorldToViewportPoint(position)
+        local point=self.CFrame:PointToObjectSpace(position)
+        local depth=-point.Z
+        local scale=size.Y/(2*math.tan(math.rad(self.FieldOfView)*.5))
+        local x=size.X*.5+point.X*scale/math.max(depth,.001)
+        local y=size.Y*.5-point.Y*scale/math.max(depth,.001)
+        return Vector3.new(x,y,depth),depth>0 and x>=0 and x<=size.X and y>=0 and y<=size.Y
+    end
+    return adapter
+end
+local esp_table
+local loaded_plrs={}
+local esp={}
+function esp.create_obj(class,properties,list)
     local o=Instance.new(class)
-    if o:IsA("GuiObject") then o.BorderSizePixel=0 end
-    for k,v in pairs(props or {}) do o[k]=v end
-    o.Parent=parent
+    for k,v in pairs(properties) do o[k]=v end
+    if list then table.insert(list,o) end
     return o
 end
-local function line(parent,x1,y1,x2,y2,color,thick,z)
-    local dx,dy=x2-x1,y2-y1
-    local len=math.sqrt(dx*dx+dy*dy)
-    if len<0.5 then return end
-    ui("Frame",parent,{Position=UDim2.fromOffset((x1+x2)/2,(y1+y2)/2),
-        AnchorPoint=Vector2.new(0.5,0.5),Size=UDim2.fromOffset(len,thick or 1),
-        Rotation=math.deg(math.atan2(dy,dx)),BackgroundColor3=color,ZIndex=z or 3})
+local ESP_FONT_FALLBACK=Font.fromEnum(Enum.Font.Code)
+local ESP_FONT_SIZE,ESP_HEALTH_FONT_SIZE,ESP_NAME_FONT_SIZE=7,7,12
+local ESP_FONT_FACE=ESP_FONT_FALLBACK
+local ESP_HEALTH_FONT_FACE=ESP_FONT_FACE
+local ESP_NAME_FONT_FACE=window.BoldFont or Font.fromEnum(Enum.Font.ArialBold)
+do
+    local ok,face=pcall(function()
+        local path='clarity-ui/assets/smallest_pixel-7.ttf'
+        local family='clarity-ui/assets/smallest_pixel.font'
+        local asset=getcustomasset or getsynasset
+        if not writefile or not asset then return end
+        if makefolder then pcall(makefolder,'clarity-ui');pcall(makefolder,'clarity-ui/assets') end
+        if not isfile or not isfile(path) then writefile(path,game:HttpGet('https://raw.githubusercontent.com/i77lhm/storage/main/fonts/smallest_pixel-7.ttf')) end
+        writefile(family,game:GetService('HttpService'):JSONEncode({name='Clarity Smallest Pixel',faces={{name='Regular',weight=400,style='normal',assetId=asset(path)}}}))
+        return Font.new(asset(family))
+    end)
+    if ok and face then ESP_FONT_FACE=face;ESP_HEALTH_FONT_FACE=face end
 end
-local function smallText(parent,text,x,y,width,align,z)
-    local t=ui("TextLabel",parent,{BackgroundTransparency=1,Position=UDim2.fromOffset(x,y),
-        Size=UDim2.fromOffset(width,10),Text=tostring(text),TextColor3=Color3.new(1,1,1),
-        TextSize=7,Font=EspSmallFont,TextXAlignment=align or Enum.TextXAlignment.Center,
-        TextStrokeColor3=Color3.new(0,0,0),TextStrokeTransparency=0,ZIndex=z or 5})
-    if EspSmallFace then t.FontFace=EspSmallFace end
-    return t
+local function nativeWeaponInfo(tool,model)
+    if not tool then return nil end
+    local info={name=tool.Name,icon=tool.TextureId,clipSize=tonumber(tool:GetAttribute('MaxAmmo') or tool:GetAttribute('ClipSize') or tool:GetAttribute('MagazineSize') or tool:GetAttribute('MaxMag'))}
+    local icon=tool:GetAttribute('WeaponIcon') or tool:GetAttribute('Icon')
+    if icon then info.icon=tostring(icon) end
+    if info.icon and info.icon:match('^%d+$') then info.icon='rbxassetid://'..info.icon end
+    return info
 end
-local function paintEsp(parent,size,data,preview)
-    local f=window.Flags
-    local W,H=size.X,size.Y
-    local boxColor=Color3.fromRGB(235,235,235)
-    local function stroke(x1,y1,x2,y2,color,thick)
-        line(parent,x1,y1,x2,y2,Color3.new(0,0,0),(thick or 1)+2,3)
-        line(parent,x1,y1,x2,y2,color,thick or 1,4)
+
+
+local function HealthColorAt(topColor, middleColor, bottomColor, ratio)
+    ratio = math.clamp(tonumber(ratio) or 0, 0, 1)
+    topColor = topColor or Color3.fromRGB(0, 255, 42)
+    middleColor = middleColor or Color3.fromRGB(255, 200, 0)
+    bottomColor = bottomColor or Color3.fromRGB(255, 0, 0)
+    if ratio <= 0.5 then
+        return bottomColor:Lerp(middleColor, ratio * 2)
     end
-    if f.esp_box_fill then
-        ui("Frame",parent,{Size=UDim2.fromOffset(W,H),BackgroundColor3=boxColor,
-            BackgroundTransparency=0.84,ZIndex=1})
+    return middleColor:Lerp(topColor, (ratio - 0.5) * 2)
+end
+
+local function IsEspNameShadowEnabled()
+    local entry = Library.Flags and Library.Flags["Esp Name Shadow"]
+    if entry and entry.Value ~= nil then
+        return entry.Value == true
     end
-    if f.esp_box_glow then
-        for pad=4,12,4 do
-            local glow=ui("Frame",parent,{Position=UDim2.fromOffset(-pad,-pad),
-                Size=UDim2.fromOffset(W+pad*2,H+pad*2),BackgroundTransparency=1,ZIndex=1})
-            ui("UIStroke",glow,{Color=boxColor,Thickness=pad,Transparency=0.88})
-        end
-    end
-    if f.esp_box then
-        if f.esp_box_type=="corner" then
-            local n=math.floor(math.min(W,H)*(f.esp_corner_size or 25)/100)
-            for _,p in ipairs({{0,0,1,1},{W,0,-1,1},{0,H,1,-1},{W,H,-1,-1}}) do
-                stroke(p[1],p[2],p[1]+p[3]*n,p[2],boxColor,1)
-                stroke(p[1],p[2],p[1],p[2]+p[4]*n,boxColor,1)
+    return true
+end
+
+-- Roblox TextLabel has no native drop-shadow property. This creates a second,
+-- offset TextLabel behind each ESP name and mirrors the source label's layout.
+local ESP_NAME_SHADOWS = setmetatable({}, { __mode = "k" })
+local ESP_NAME_SHADOW_PROPERTIES = {
+    "Text", "Position", "Size", "AnchorPoint", "Rotation", "Visible", "ZIndex", "TextTransparency",
+    "TextSize", "Font", "FontFace", "TextXAlignment", "TextYAlignment",
+    "TextWrapped", "TextScaled", "RichText", "TextDirection", "TextTruncate",
+    "MaxVisibleGraphemes", "LineHeight"
+}
+
+local function IsEspNameLabel(Object)
+    return Object and (Object.Name == "ESPName" or Object.Name == "ESPDisplayName")
+end
+
+local function IsEspNameShadowLabel(Object)
+    return Object and Object.Name == "ESPNameShadow"
+end
+
+local function GetEspNameShadowStyle()
+    local ColorControl = Library.Flags and Library.Flags["Esp Name Shadow Color"]
+    local Color = ColorControl and typeof(ColorControl.Color) == "Color3"
+        and ColorControl.Color or Color3.new(0, 0, 0)
+    local Transparency = ColorControl and tonumber(ColorControl.Transparency) or 0.25
+    local OffsetControl = Library.Flags and Library.Flags["Esp Name Shadow Offset"]
+    local Offset = OffsetControl and tonumber(OffsetControl.Value) or 1.5
+    return Color, math.clamp(Transparency, 0, 1), math.clamp(Offset, 0, 6)
+end
+
+local function SyncEspNameShadow(Source)
+    if not IsEspNameLabel(Source) or not Source.Parent then return end
+
+    local Record = ESP_NAME_SHADOWS[Source]
+    if not Record then
+        local CloneOK, Shadow = pcall(function()
+            local Clone = Source:Clone()
+            for _, Child in ipairs(Clone:GetChildren()) do
+                pcall(function() Child:Destroy() end)
             end
+            Clone.Name = "ESPNameShadow"
+            Clone.BackgroundTransparency = 1
+            Clone.BorderSizePixel = 0
+            Clone.TextStrokeTransparency = 1
+            Clone.Parent = Source.Parent
+            return Clone
+        end)
+        if not CloneOK or not Shadow then return end
+
+        Record = { Object = Shadow, Connections = {} }
+        ESP_NAME_SHADOWS[Source] = Record
+        -- Raise the original text one layer so the offset duplicate always stays behind it.
+        pcall(function() Source.ZIndex = (tonumber(Source.ZIndex) or 1) + 1 end)
+
+        for _, Property in ipairs(ESP_NAME_SHADOW_PROPERTIES) do
+            local SignalOK, Signal = pcall(function()
+                return Source:GetPropertyChangedSignal(Property)
+            end)
+            if SignalOK and Signal then
+                local ConnectOK, Connection = pcall(function()
+                    return TrackConnection(Signal:Connect(function()
+                        if Source and Source.Parent then
+                            SyncEspNameShadow(Source)
+                        end
+                    end))
+                end)
+                if ConnectOK and Connection then
+                    Record.Connections[#Record.Connections + 1] = Connection
+                end
+            end
+        end
+        local AncestryOK, AncestryConnection = pcall(function()
+            return TrackConnection(Source.AncestryChanged:Connect(function(_, Parent)
+                if not Parent then
+                    local Current = ESP_NAME_SHADOWS[Source]
+                    if Current and Current.Object then
+                        pcall(function() Current.Object:Destroy() end)
+                    end
+                    ESP_NAME_SHADOWS[Source] = nil
+                end
+            end))
+        end)
+        if AncestryOK and AncestryConnection then
+            Record.Connections[#Record.Connections + 1] = AncestryConnection
+        end
+    end
+
+    local Shadow = Record.Object
+    if not Shadow or not Shadow.Parent then return end
+    local Enabled = IsEspNameShadowEnabled()
+    local Color, Transparency, Offset = GetEspNameShadowStyle()
+
+    for _, Property in ipairs(ESP_NAME_SHADOW_PROPERTIES) do
+        pcall(function()
+            Shadow[Property] = Source[Property]
+        end)
+    end
+    pcall(function()
+        Shadow.Name = "ESPNameShadow"
+        Shadow.Parent = Source.Parent
+        Shadow.BackgroundTransparency = 1
+        Shadow.BorderSizePixel = 0
+        Shadow.TextStrokeTransparency = 1
+        Shadow.TextColor3 = Color
+        Shadow.TextTransparency = 1 - (1 - Transparency) * (1 - (tonumber(Source.TextTransparency) or 0))
+        Shadow.Position = Source.Position + UDim2.fromOffset(Offset, Offset)
+        Shadow.ZIndex = math.max(1, (tonumber(Source.ZIndex) or 1) - 1)
+        Shadow.Visible = Enabled and Source.Visible and Source.Text ~= ""
+        Shadow.Active = false
+        Shadow.Selectable = false
+    end)
+end
+
+    local _CFramenew              = CFrame.new
+    local _Vector2new             = Vector2.new
+    local _Vector3new             = Vector3.new
+    local _FindFirstChild         = game.FindFirstChild
+    local _FindFirstChildOfClass  = game.FindFirstChildOfClass
+    local _Vector3zeromin         = Vector3.zero.Min
+    local _Vector2zeromin         = Vector2.zero.Min
+    local _Vector3zeromax         = Vector3.zero.Max
+    local _Vector2zeromax         = Vector2.zero.Max
+    local _VectorToObjectSpace    = CFrame.new().VectorToObjectSpace
+    local _IsA                    = game.IsA
+    local unpack                  = table.unpack
+    local tablecreate             = table.create
+    local mathround               = math.round
+    local mathfloor               = math.floor
+
+    local esp_workspace = game:GetService("Workspace")
+    local esp_plrs      = game:GetService("Players")
+    local esp_lplr      = esp_plrs.LocalPlayer
+
+
+    local function getCamera()   return esp_workspace.CurrentCamera end
+    local function getGuiInset() return game:GetService("GuiService"):GetGuiInset() end
+
+    esp_table  = {}
+    loaded_plrs = {}
+
+    -- The target experience uses custom live Rig models under Workspace.Players.
+    -- The model hierarchy supplies transforms; optional server metadata is separately gated.
+    esp_table.get_character = function(player)
+        return player and player.Character or nil -- Game.Rig's Body model
+    end
+    esp_table.get_root = function(player, character)
+        local parts = player and player.RigData and player.RigData.parts
+        if type(parts) == "table" then
+            local root = parts.LowerTorso or parts.UpperTorso or parts.HumanoidRootPart
+                or parts.Torso or parts.Root or parts.RootPart or parts.Head
+            if root then return root end
+            for _, part in pairs(parts) do
+                if part and part.Parent and _IsA(part, "BasePart") then return part end
+            end
+        end
+        if character then
+            return _FindFirstChild(character, "HumanoidRootPart")
+                or _FindFirstChild(character, "LowerTorso")
+                or _FindFirstChild(character, "UpperTorso")
+                or _FindFirstChild(character, "Torso")
+                or _FindFirstChild(character, "Head")
+        end
+        return nil
+    end
+    esp_table.get_humanoid = function(player)
+        return player and player.State or nil -- model attributes, optionally enriched by Server Check
+    end
+    esp_table.get_health = function(player, character, state)
+        if player and player.CSSNative and player.Humanoid then
+            return math.max(0, player.Humanoid.Health), math.max(1, player.Humanoid.MaxHealth)
+        end
+        if player and player._Vec2HealthCharacter ~= character then
+            player._Vec2HealthCharacter = character
+            player._Vec2LastHealth = nil
+        end
+        if type(state) ~= "table" then
+            local cached = player and tonumber(player._Vec2LastHealth)
+            return cached, cached ~= nil and 100 or nil
+        end
+        local rawHealth = tonumber(state.health)
+        if rawHealth == nil then
+            rawHealth = player and tonumber(player._Vec2LastHealth)
+        end
+        if rawHealth == nil then return nil, nil end
+        local health = math.clamp(rawHealth, 0, 100)
+        if bit32.band(tonumber(state.flags) or 0, 8) ~= 0 then health = 0 end
+        if player then player._Vec2LastHealth = health end
+        return health, 100
+    end
+    local function normalizeEspTeamValue(value)
+        if value == nil then return nil end
+        if typeof(value) == "Instance" then
+            local ok, name = pcall(function() return value.Name end)
+            if ok and type(name) == "string" and name ~= "" then return name end
+        elseif type(value) == "table" then
+            value = value.TeamName or value.teamName or value.Team or value.team or value.Name or value.name
+            if value == nil then return nil end
+            if typeof(value) == "Instance" then
+                local ok, name = pcall(function() return value.Name end)
+                if ok then value = name end
+            end
+        end
+        local result = tostring(value)
+        return result ~= "" and result or nil
+    end
+
+    esp_table.get_team = function(player)
+        if not player then return false end
+        if player.CSSNative then
+            local role = esp_lplr:GetAttribute("RoundRole")
+            if role and player.Role then return role == player.Role end
+            return player.Owner ~= nil and esp_lplr.Team ~= nil and player.Owner.Team == esp_lplr.Team
+        end
+
+        -- This experience's authoritative team data is the custom Player
+        -- attribute and the GameClient Roster record ("T" / "CT"), not Roblox
+        -- Team instances. Keep native Team/TeamColor strictly as fallbacks.
+        local localTeam
+        pcall(function() localTeam = normalizeEspTeamValue(esp_lplr:GetAttribute("Team")) end)
+        if not localTeam and esp_lplr.Character then
+            pcall(function() localTeam = normalizeEspTeamValue(esp_lplr.Character:GetAttribute("Team")) end)
+        end
+        if not localTeam then localTeam = normalizeEspTeamValue(RuntimeSession.ESPTeam) end
+        if not localTeam then localTeam = normalizeEspTeamValue(esp_lplr.Team) end
+
+        local state = type(player.State) == "table" and player.State or nil
+        local roster = type(player.Roster) == "table" and player.Roster or nil
+        local playerTeam = roster and normalizeEspTeamValue(
+            roster.team or roster.Team or roster.teamName or roster.TeamName
+        ) or nil
+        if not playerTeam and type(player.Team) == "string" then
+            playerTeam = normalizeEspTeamValue(player.Team)
+        end
+        if not playerTeam and state then playerTeam = normalizeEspTeamValue(state.team) end
+        if not playerTeam and player.Model then
+            pcall(function() playerTeam = normalizeEspTeamValue(player.Model:GetAttribute("Team")) end)
+        end
+        if not playerTeam then playerTeam = normalizeEspTeamValue(player.Team) end
+
+        if localTeam and playerTeam then
+            return string.lower(localTeam) == string.lower(playerTeam)
+        end
+
+        local localTeamObject, playerTeamObject
+        pcall(function() localTeamObject = esp_lplr.Team end)
+        pcall(function() playerTeamObject = player.Team end)
+        if localTeamObject and playerTeamObject and localTeamObject == playerTeamObject then
+            return true
+        end
+        local localTeamColor, playerTeamColor
+        pcall(function() localTeamColor = esp_lplr.TeamColor end)
+        pcall(function() playerTeamColor = player.TeamColor end)
+        return localTeamColor ~= nil and playerTeamColor ~= nil and localTeamColor == playerTeamColor
+    end
+    esp_table.get_gun = function(player)
+        local weapon = player and player.WeaponInfo
+        if type(weapon) == "table" then
+            return weapon.name or weapon.model or weapon.displayName
+        end
+        local state = player and player.State
+        if type(state) == "table" then
+            return state.weaponName or state.weapon or state.itemName
+        end
+        return nil
+    end
+
+    esp_table.registered_flags = {}
+    local function makeEspProfile()
+        return {
+            main_settings = {
+                fade_time = 0.25, dead_fade = true, team_check = false, dead_check = true, dist_check = true,
+                server_check = false,
+                priority_only = false, max_distance = 2000, skeleton_rate = 1 / 144, refresh_rate = 144,
+                gradient_rotate = 0, gradient_rotate_enabled = false, gradient_spin = false, gradient_speed = 90,
+                holder_spin = false, holder_speed = 0,
+            },
+            enabled = false,
+            box = false, box_fill = false, box_glow = false,
+            box_type = "Box", box_sizing = "Bounding",
+            box_corner_length = 24, box_corner_thickness = 1,
+            health_bar = false, health_bar_thickness = 2, health_bar_type = "Dynamic", name = false,
+            display_name = false, avatar = false, avatar_size = 32, avatar_position = "Left",
+            weapon_icon_size = 36,
+            health_text = true, health_text_mode = "Inside", distance = false, weapon = false,
+            weapon_icon = false, ammo_bar = false, ammo_count = false,
+            ammo_bar_type = "Static",
+            -- [1..3] are full/mid/low ammo colors; [4..6] are picker transparencies.
+            -- The default matches the blue horizontal ammo strip in the ESP reference.
+            ammo_color = {
+                Color3.fromRGB(80, 170, 255), Color3.fromRGB(255, 200, 0), Color3.fromRGB(255, 80, 80),
+                0, 0, 0,
+            },
+            ammo_bar_outline_color = { Color3.new(0, 0, 0), 0 },
+            ammo_bar_background_color = { Color3.fromRGB(22, 22, 22), 0 },
+            ammo_bar_thickness = 2, ammo_bar_gap = 2,
+            skeleton = false, flags = false, body_flags = {}, simple_flags = {}, chams = false,
+            box_color         = { Color3.new(1,1,1), Color3.new(1,1,1), 0 },
+            box_outline_color = { Color3.new(0,0,0), 0 },
+            box_fill_color    = { Color3.fromRGB(80,170,255), Color3.fromRGB(180,80,255), 0.72, 0.82 },
+            box_glow_color    = { Color3.new(1,1,1), Color3.new(1,1,1), 0.25, 0.25 },
+            box_glow_size     = 24,
+            box_glow_transparency = 0.8,
+            -- Semantic profile order: full health at top (green), mid health (yellow), low health at bottom (red).
+            health_bar_color  = { Color3.fromRGB(0,255,42), Color3.fromRGB(255,200,0), Color3.fromRGB(255,0,0) },
+            health_bar_outline_color = { Color3.new(0, 0, 0), 0 },
+            health_bar_background_color = { Color3.fromRGB(22, 22, 22), 0 },
+            name_color        = { Color3.new(1,1,1), 0 },
+            health_text_color = { Color3.new(1,1,1), 0 },
+            distance_color    = { Color3.new(1,1,1), 0 },
+            weapon_color      = { Color3.new(1,1,1), 0 },
+            weapon_icon_color = { Color3.new(1,1,1), 0 },
+            ammo_count_color = { Color3.new(1,1,1), 0 },
+            skeleton_color    = { Color3.new(1,1,1), 0 },
+            flags_color       = { Color3.new(1,1,1), 0 },
+            box_rotation      = 0,
+            chams_color       = { Color3.new(1,1,1), 0.61 },
+            outline_color     = { Color3.fromRGB(255, 0, 105), 0.21 },
+            chams_mode        = "Classic Chams",
+            chams_highlight_fill_color = Color3.fromRGB(120, 200, 255),
+            chams_highlight_fill_transparency = 0.25,
+            chams_highlight_outline_color = Color3.new(1, 1, 1),
+            chams_highlight_outline_transparency = 0,
+            chams_highlight_depth_mode = "Occluded",
+            chams_material_style = "ForceField", "ForceField (Classic)",
+            chams_material_color = Color3.fromRGB(120, 200, 255),
+            chams_material_color_alpha = 0,
+            chams_material_transparency = 0,
+            chams_material_animation = "Disabled",
+            chams_material_animation_speed = 1,
+            chams_material_animation_strength = 0.55,
+            chams_glow_factor = 1.75,
+            chams_glow_enabled = false,
+            chams_shading = false,
+            inline_shade = "Default",
+            outline_shade = "Default",
+        }
+    end
+    esp_table.settings = {
+        team = makeEspProfile(),
+        enemy = makeEspProfile(),
+    }
+
+
+    local VERTICES = {
+        _Vector3new(-1,-1,-1), _Vector3new(-1,1,-1), _Vector3new(-1,1,1), _Vector3new(-1,-1,1),
+        _Vector3new(1,-1,-1),  _Vector3new(1,1,-1),  _Vector3new(1,1,1),  _Vector3new(1,-1,1),
+    }
+    local skeleton_order = {
+        LeftFoot="LeftLowerLeg", LeftLowerLeg="LeftUpperLeg", LeftUpperLeg="LowerTorso",
+        RightFoot="RightLowerLeg", RightLowerLeg="RightUpperLeg", RightUpperLeg="LowerTorso",
+        LeftHand="LeftLowerArm", LeftLowerArm="LeftUpperArm", LeftUpperArm="UpperTorso",
+        RightHand="RightLowerArm", RightLowerArm="RightUpperArm", RightUpperArm="UpperTorso",
+        LowerTorso="UpperTorso", UpperTorso="Head",
+        ["Left Arm"]="Torso", ["Right Arm"]="Torso", ["Left Leg"]="Torso", ["Right Leg"]="Torso", Torso="Head",
+    }
+
+    local function isBodyPart(name)
+        return name=="Head" or name:find("Torso") or name:find("Leg")
+            or name:find("Arm") or name:find("Hand") or name:find("Foot")
+    end
+
+    local function getBoundingBox(parts)
+        local min, max
+        for _, part in pairs(parts) do
+            local cf, sz = part[1], part[2]
+            min = _Vector3zeromin(min or cf.Position, (cf - sz*0.5).Position)
+            max = _Vector3zeromax(max or cf.Position, (cf + sz*0.5).Position)
+        end
+        if not min or not max then return _CFramenew(), _Vector3new() end
+        local center = (min+max)*0.5
+        return _CFramenew(center, _Vector3new(center.X, center.Y, max.Z)), max-min
+    end
+
+
+    local function calculateCorners(cframe, size)
+        local cam = getCamera()
+        if not cam then
+            return { topLeft=Vector2.zero, topRight=Vector2.zero,
+                     bottomLeft=Vector2.zero, bottomRight=Vector2.zero, corners={} }
+        end
+        local corners = tablecreate(#VERTICES)
+        for i, v in ipairs(VERTICES) do
+            local s = cam:WorldToViewportPoint((cframe + size*0.5*v).Position)
+            corners[i] = _Vector2new(s.X, s.Y)
+        end
+        if #corners == 0 then
+            return { topLeft=Vector2.zero, topRight=Vector2.zero,
+                     bottomLeft=Vector2.zero, bottomRight=Vector2.zero, corners={} }
+        end
+        local mn = _Vector2zeromin(cam.ViewportSize, unpack(corners))
+        local mx = _Vector2zeromax(Vector2.zero,     unpack(corners))
+        return {
+            corners     = corners,
+            topLeft     = _Vector2new(mn.X, mn.Y),
+            topRight    = _Vector2new(mx.X, mn.Y),
+            bottomLeft  = _Vector2new(mn.X, mx.Y),
+            bottomRight = _Vector2new(mx.X, mx.Y),
+        }
+    end
+
+    -- Corner-style 2D ESP box. Each corner has a dark outline and a colored core.
+    local function createCornerBoxSegments(parent, objectList)
+        local segments = {}
+        for i = 1, 8 do
+            segments[i] = {
+                outline = esp.create_obj("Frame", {
+                    Parent = parent, ZIndex = 4, BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.new(0, 0, 0),
+                    BackgroundTransparency = 0, Visible = false,
+                }, objectList),
+                color = esp.create_obj("Frame", {
+                    Parent = parent, ZIndex = 5, BorderSizePixel = 0,
+                    BackgroundColor3 = Color3.new(1, 1, 1),
+                    BackgroundTransparency = 0, Visible = false,
+                }, objectList),
+            }
+        end
+        return segments
+    end
+
+    local function updateCornerBoxSegments(segments, enabled, width, height, color, outlineColor, transparency, outlineTransparency, lengthPercent, thickness)
+        if not segments then return end
+        width = math.max(tonumber(width) or 0, 0)
+        height = math.max(tonumber(height) or 0, 0)
+        local visible = enabled == true and width >= 2 and height >= 2
+        local minDimension = math.max(1, math.min(width, height))
+        local percent = math.clamp(tonumber(lengthPercent) or 24, 10, 40)
+        local maxLength = math.max(1, math.floor(minDimension * 0.45))
+        local cornerLength = math.clamp(math.floor(minDimension * percent / 100), 1, maxLength)
+        local maxThickness = math.max(1, math.min(3, minDimension))
+        local core = math.clamp(tonumber(thickness) or 1, 1, maxThickness)
+        local edge = core + 1
+        local length = cornerLength
+        -- Each colored corner is only 1-3 px thick by default; the dark outline
+        -- adds a single pixel around it instead of the old 4 px heavy border.
+        local layouts = {
+            { UDim2.new(0, -1, 0, -1),             UDim2.new(0, length + 2, 0, edge), UDim2.new(0, 0, 0, 0),             UDim2.new(0, length, 0, core) },
+            { UDim2.new(0, -1, 0, -1),             UDim2.new(0, edge, 0, length + 2), UDim2.new(0, 0, 0, 0),             UDim2.new(0, core, 0, length) },
+            { UDim2.new(1, -length - 1, 0, -1),    UDim2.new(0, length + 2, 0, edge), UDim2.new(1, -length, 0, 0),    UDim2.new(0, length, 0, core) },
+            { UDim2.new(1, -edge + 1, 0, -1),      UDim2.new(0, edge, 0, length + 2), UDim2.new(1, -core, 0, 0),      UDim2.new(0, core, 0, length) },
+            { UDim2.new(0, -1, 1, -edge + 1),      UDim2.new(0, length + 2, 0, edge), UDim2.new(0, 0, 1, -core),      UDim2.new(0, length, 0, core) },
+            { UDim2.new(0, -1, 1, -length - 1),    UDim2.new(0, edge, 0, length + 2), UDim2.new(0, 0, 1, -length),    UDim2.new(0, core, 0, length) },
+            { UDim2.new(1, -length - 1, 1, -edge + 1), UDim2.new(0, length + 2, 0, edge), UDim2.new(1, -length, 1, -core), UDim2.new(0, length, 0, core) },
+            { UDim2.new(1, -edge + 1, 1, -length - 1), UDim2.new(0, edge, 0, length + 2), UDim2.new(1, -core, 1, -length), UDim2.new(0, core, 0, length) },
+        }
+        for i, segment in ipairs(segments) do
+            local layout = layouts[i]
+            segment.outline.Position = layout[1]
+            segment.outline.Size = layout[2]
+            segment.outline.BackgroundColor3 = outlineColor or Color3.new(0, 0, 0)
+            segment.outline.BackgroundTransparency = math.clamp(tonumber(outlineTransparency) or 0, 0, 1)
+            segment.outline.Visible = visible
+            segment.color.Position = layout[3]
+            segment.color.Size = layout[4]
+            segment.color.BackgroundColor3 = color or Color3.new(1, 1, 1)
+            segment.color.BackgroundTransparency = transparency or 0
+            segment.color.Visible = visible
+        end
+    end
+
+    local function resolveScreenBox(camera, root, corners, sizing)
+        local position, size
+        if sizing == "Static" then
+            -- Slightly widened and heightened Static silhouette (1.46 x 2.55 studs),
+            -- projected using screen height, depth and FOV; top edge sits a little higher.
+            if not root then return nil, nil end
+            local rootScreen = camera:WorldToViewportPoint(root.Position)
+            local depth = math.max(tonumber(rootScreen.Z) or 0, 0.1)
+            local viewportHeight = math.max(camera.ViewportSize.Y, 1)
+            local fieldOfView = math.clamp(tonumber(camera.FieldOfView) or 70, 1, 120)
+            local scale = (viewportHeight * 1.5) /
+                (depth * 2 * math.tan(math.rad(fieldOfView) * 0.5))
+            local staticWidth = 1.46 * scale
+            local staticHeight = 2.55 * scale
+            position = Vector2.new(
+                math.floor(rootScreen.X - staticWidth * 0.5),
+                math.floor(rootScreen.Y - staticHeight * 0.42)
+            )
+            size = Vector2.new(math.floor(staticWidth), math.floor(staticHeight))
         else
-            stroke(0,0,W,0,boxColor,1);stroke(W,0,W,H,boxColor,1)
-            stroke(W,H,0,H,boxColor,1);stroke(0,H,0,0,boxColor,1)
+            if not corners then return nil, nil end
+            position = corners.topLeft
+            size = corners.bottomRight - corners.topLeft
+        end
+        return position, size
+    end
+
+    local GameESPBridge = {
+        Initialized = false,
+        Proxies = {},
+        Snapshots = {},
+        Net = nil,
+        SkeetUI = nil,
+        Weapons = nil,
+        PlayerList = nil,
+        SnapConnection = nil,
+        RosterConnection = nil,
+        Roster = nil,
+        GameDataPipelineActive = false,
+        RefreshElapsed = 0,
+        LastWarning = nil,
+    }
+    local WeaponIconOutlineOffsets = {
+        { -1, -1 }, { 0, -1 }, { 1, -1 }, { -1, 0 },
+        { 1, 0 }, { -1, 1 }, { 0, 1 }, { 1, 1 },
+    }
+    local WeaponIconEffectsCache = {
+        Outline = true,
+        OutlineColor = Color3.new(0, 0, 0),
+        OutlineTransparency = 0,
+        OutlineThickness = 1,
+        Shadow = true,
+        ShadowColor = Color3.new(0, 0, 0),
+        ShadowTransparency = 0.35,
+        ShadowOffset = 1.5,
+    }
+    local WeaponIconEffectsReadAt = 0
+    local function ReadWeaponIconEffects()
+        local Now = os.clock()
+        if Now - WeaponIconEffectsReadAt < 0.1 then
+            return WeaponIconEffectsCache
+        end
+        local Controls = Library and Library.Flags or {}
+        local function ReadToggle(Name, Default)
+            local Control = Controls[Name]
+            if not Control then return Default end
+            local Value
+            pcall(function() Value = Control.Value end)
+            if Value == nil then return Default end
+            return Value == true
+        end
+        local function ReadColor(Name, DefaultColor, DefaultTransparency)
+            local Control = Controls[Name]
+            if not Control then return DefaultColor, DefaultTransparency end
+            local Color, Transparency
+            pcall(function()
+                Color = Control.Color
+                Transparency = Control.Transparency
+            end)
+            if typeof(Color) ~= "Color3" then Color = DefaultColor end
+            return Color, math.clamp(tonumber(Transparency) or DefaultTransparency, 0, 1)
+        end
+        WeaponIconEffectsCache.Outline = ReadToggle("Esp Weapon Icon Outline", true)
+        WeaponIconEffectsCache.OutlineColor, WeaponIconEffectsCache.OutlineTransparency = ReadColor(
+            "Esp Weapon Icon Outline Color", Color3.new(0, 0, 0), 0
+        )
+        local ThicknessControl = Controls["Esp Weapon Icon Outline Thickness"]
+        WeaponIconEffectsCache.OutlineThickness = math.clamp(
+            tonumber(ThicknessControl and ThicknessControl.Value) or 1, 1, 3
+        )
+        WeaponIconEffectsCache.Shadow = ReadToggle("Esp Weapon Icon Shadow", true)
+        WeaponIconEffectsCache.ShadowColor, WeaponIconEffectsCache.ShadowTransparency = ReadColor(
+            "Esp Weapon Icon Shadow Color", Color3.new(0, 0, 0), 0.35
+        )
+        local OffsetControl = Controls["Esp Weapon Icon Shadow Offset"]
+        WeaponIconEffectsCache.ShadowOffset = math.clamp(
+            tonumber(OffsetControl and OffsetControl.Value) or 1.5, 0, 5
+        )
+        WeaponIconEffectsReadAt = Now
+        return WeaponIconEffectsCache
+    end
+
+
+local readProxyDeathState
+local create_esp, destroy_esp
+
+create_esp = function(plr_instance)
+    if loaded_plrs[plr_instance] then return end
+    local plr = {obj={},connections={}}
+    loaded_plrs[plr_instance] = plr
+    local obj = plr.obj
+    local parent = plr_instance.Preview and previewOverlay or esp_container
+    local settings = esp_table.settings.enemy
+    local main_settings = settings.main_settings
+    local function getCamera() return plr_instance.Preview and previewCamera() or workspace.CurrentCamera end
+    local function calculateCorners(cframe,size)
+        local camera=getCamera()
+        local mn,mx=Vector2.new(math.huge,math.huge),Vector2.new(-math.huge,-math.huge)
+        for _,v in ipairs(VERTICES) do
+            local p=camera:WorldToViewportPoint((cframe+size*0.5*v).Position)
+            if p.Z<=0 then return nil end
+            local xy=Vector2.new(p.X,p.Y); mn=mn:Min(xy); mx=mx:Max(xy)
+        end
+        return {topLeft=mn,bottomRight=mx}
+    end
+
+        local main_holder = esp.create_obj("Frame", {
+            Parent=parent, ZIndex=2, BorderSizePixel=0,
+            Size=UDim2.fromScale(0,0), Position=UDim2.fromScale(0,0),
+            BackgroundTransparency=1, Visible=false,
+        }, obj)
+        local box_glow = esp.create_obj("ImageLabel", {
+            Parent=main_holder, ZIndex=0, BorderSizePixel=0,
+            BackgroundTransparency=1, Image="http://www.roblox.com/asset/?id=18245826428",
+            ImageTransparency=0.8, ScaleType=Enum.ScaleType.Slice,
+            SliceCenter=Rect.new(21,21,79,79),
+            Position=UDim2.new(0,-24,0,-24), Size=UDim2.new(1,47,1,47),
+            Visible=false,
+        }, obj)
+        local box_fill = esp.create_obj("Frame", {
+            Parent=main_holder, ZIndex=0, BorderSizePixel=0,
+            Position=UDim2.new(0,1,0,1), Size=UDim2.new(1,-2,1,-2),
+            BackgroundColor3=Color3.fromRGB(80,170,255),
+            BackgroundTransparency=0, Visible=false,
+        }, obj)
+        local box_fill_gradient = esp.create_obj("UIGradient", {
+            Parent=box_fill, Rotation=90,
+            Color=ColorSequence.new(Color3.fromRGB(80,170,255), Color3.fromRGB(180,80,255)),
+            Transparency=NumberSequence.new(0,0),
+        }, obj)
+        local box_holder = esp.create_obj("Frame", {
+            Parent=main_holder, ZIndex=1, BorderSizePixel=0,
+            Size=UDim2.new(1,-2,1,-2), Position=UDim2.new(0,1,0,1),
+            BackgroundTransparency=1,
+        }, obj)
+        local box_outline_holder = esp.create_obj("Frame", {
+            Parent=main_holder, ZIndex=-1, BorderSizePixel=0,
+            BackgroundColor3=Color3.new(1,1,1),
+            Size=UDim2.new(1,-4,1,-4), Position=UDim2.new(0,2,0,2),
+            BackgroundTransparency=1,
+        }, obj)
+        local main_box = esp.create_obj("UIStroke", {
+            Parent=box_holder, ApplyStrokeMode=Enum.ApplyStrokeMode.Border,
+            LineJoinMode=Enum.LineJoinMode.Miter, Color=Color3.new(1,1,1),
+        }, obj)
+        local main_box_color = esp.create_obj("UIGradient", {
+            Parent=main_box,
+            Color=ColorSequence.new{
+                ColorSequenceKeypoint.new(0, Color3.new(1,1,1)),
+                ColorSequenceKeypoint.new(1, Color3.new(1,1,1)),
+            },
+        }, obj)
+        local main_box_outline_1 = esp.create_obj("UIStroke", {
+            Parent=main_holder, ApplyStrokeMode=Enum.ApplyStrokeMode.Border,
+            LineJoinMode=Enum.LineJoinMode.Miter, Color=Color3.new(),
+        }, obj)
+        local main_box_outline_2 = esp.create_obj("UIStroke", {
+            Parent=box_outline_holder, ApplyStrokeMode=Enum.ApplyStrokeMode.Border,
+            LineJoinMode=Enum.LineJoinMode.Miter, Color=Color3.new(),
+        }, obj)
+        local corner_box_segments = createCornerBoxSegments(main_holder, obj)
+        local main_name = esp.create_obj("TextLabel", {
+            Name="ESPName", Parent=main_holder, TextStrokeTransparency=0, BorderSizePixel=0,
+            TextSize=ESP_FONT_SIZE, FontFace = ESP_FONT_FACE or Font.fromEnum(Enum.Font.Code), TextColor3=Color3.new(1,1,1),
+            BackgroundTransparency=1, AnchorPoint=Vector2.new(0.5,0),
+            Size=UDim2.new(0,10000,0,13), Text=plr_instance.Name,
+            Position=UDim2.new(0.5,0,0,-17),
+        }, obj)
+        local main_display_name = esp.create_obj("TextLabel", {
+            Name="ESPDisplayName", Parent=main_holder, TextStrokeTransparency=0, BorderSizePixel=0,
+            TextSize=ESP_FONT_SIZE, FontFace=ESP_FONT_FACE or Font.fromEnum(Enum.Font.Code),
+            TextColor3=Color3.new(1,1,1), BackgroundTransparency=1,
+            AnchorPoint=Vector2.new(0.5,0), Size=UDim2.new(0,10000,0,13),
+            Text=plr_instance.DisplayName or plr_instance.Name,
+            Position=UDim2.new(0.5,0,0,-32), Visible=false,
+        }, obj)
+        local avatar_image = esp.create_obj("ImageLabel", {
+            Parent=main_holder, BackgroundTransparency=1, BorderSizePixel=0,
+            Size=UDim2.fromOffset(32,32), Position=UDim2.new(0,-38,0,-8),
+            Image="rbxthumb://type=AvatarHeadShot&id=" .. tostring(plr_instance.UserId) .. "&w=150&h=150",
+            ScaleType=Enum.ScaleType.Crop, Visible=false,
+        }, obj)
+
+        local main_distance = esp.create_obj("TextLabel", {
+            Parent=main_holder, TextStrokeTransparency=0, BorderSizePixel=0,
+            TextSize=ESP_FONT_SIZE, FontFace=ESP_FONT_FACE or ESP_FONT_FALLBACK, TextColor3=Color3.new(1,1,1),
+            BackgroundTransparency=1, AnchorPoint=Vector2.new(0.5,0),
+            Size=UDim2.new(0,320,0,13), Text="0m",
+            TextXAlignment=Enum.TextXAlignment.Center, TextYAlignment=Enum.TextYAlignment.Center,
+            TextScaled=false, TextWrapped=false,
+            Position=UDim2.new(0.5,0,1,1),
+        }, obj)
+        local main_weapon = esp.create_obj("TextLabel", {
+            Name="ESPWeaponName", Parent=main_holder, ZIndex=5, TextStrokeTransparency=0, BorderSizePixel=0,
+            TextSize=ESP_FONT_SIZE, FontFace=ESP_FONT_FACE or ESP_FONT_FALLBACK, TextColor3=Color3.new(1,1,1),
+            BackgroundTransparency=1, AnchorPoint=Vector2.new(0.5,0),
+            Size=UDim2.new(0,320,0,ESP_FONT_SIZE + 4), Text="",
+            TextXAlignment=Enum.TextXAlignment.Center, TextYAlignment=Enum.TextYAlignment.Center,
+            TextScaled=false, TextWrapped=false,
+            Position=UDim2.new(0.5,0,1,14),
+        }, obj)
+        -- Icon shadow and eight offset silhouettes create a real image-shaped
+        -- outline instead of a rectangular UIStroke around the icon's bounds.
+        plr.weapon_icon_shadow_image = esp.create_obj("ImageLabel", {
+            Name="ESPWeaponIconShadow", Parent=main_holder, ZIndex=3,
+            BackgroundTransparency=1, BorderSizePixel=0,
+            AnchorPoint=Vector2.new(0.5,0), Position=UDim2.new(0.5,1,1,10),
+            Size=UDim2.fromOffset(36,12), ScaleType=Enum.ScaleType.Fit,
+            Image="", ImageColor3=Color3.new(0,0,0), ImageTransparency=0.35,
+            Visible=false,
+        }, obj)
+        plr.weapon_icon_outline_images = {}
+        for OutlineIndex = 1, 8 do
+            plr.weapon_icon_outline_images[OutlineIndex] = esp.create_obj("ImageLabel", {
+                Name="ESPWeaponIconOutline", Parent=main_holder, ZIndex=4,
+                BackgroundTransparency=1, BorderSizePixel=0,
+                AnchorPoint=Vector2.new(0.5,0), Position=UDim2.new(0.5,0,1,9),
+                Size=UDim2.fromOffset(36,12), ScaleType=Enum.ScaleType.Fit,
+                Image="", ImageColor3=Color3.new(0,0,0), ImageTransparency=0,
+                Visible=false,
+            }, obj)
+        end
+        local weapon_icon_image = esp.create_obj("ImageLabel", {
+            Parent=main_holder, ZIndex=5, BackgroundTransparency=1, BorderSizePixel=0,
+            AnchorPoint=Vector2.new(0.5,0), Position=UDim2.new(0.5,0,1,9),
+            Size=UDim2.fromOffset(36,12), ScaleType=Enum.ScaleType.Fit,
+            Image="", Visible=false,
+        }, obj)
+        local ammo_bar_holder = esp.create_obj("Frame", {
+            Parent=main_holder, ZIndex=3, BackgroundColor3=Color3.fromRGB(22,22,22),
+            BorderSizePixel=0, AnchorPoint=Vector2.new(0.5,0),
+            Position=UDim2.new(0.5,0,1,3), Size=UDim2.fromOffset(80,5), Visible=false,
+        }, obj)
+        local ammo_bar_outline = esp.create_obj("UIStroke", {
+            Parent=ammo_bar_holder, ApplyStrokeMode=Enum.ApplyStrokeMode.Border,
+            LineJoinMode=Enum.LineJoinMode.Miter, Thickness=1,
+            Color=Color3.new(0, 0, 0), Transparency=0,
+        }, obj)
+        -- Same hierarchy as Health Bar: Holder (background + outline) -> Track -> Fill.
+        -- The only difference is orientation: Ammo Fill expands horizontally from left to right.
+        local main_ammo_bar = esp.create_obj("Frame", {
+            Parent=ammo_bar_holder, ZIndex=3, BorderSizePixel=0,
+            BackgroundTransparency=1, Size=UDim2.new(1,0,1,0),
+            Position=UDim2.new(0,0,0,0), ClipsDescendants=true,
+        }, obj)
+        local ammo_bar_thing = esp.create_obj("Frame", {
+            Parent=main_ammo_bar, ZIndex=4, BorderSizePixel=0,
+            BackgroundColor3=Color3.fromRGB(80,170,255),
+            AnchorPoint=Vector2.new(0,0), Position=UDim2.new(0,0,0,0),
+            Size=UDim2.new(1,0,1,0),
+        }, obj)
+        local ammo_bar_gradient = esp.create_obj("UIGradient", {
+            Parent=ammo_bar_thing, Rotation=0,
+            Color=ColorSequence.new{
+                ColorSequenceKeypoint.new(0, Color3.new(1,1,1)),
+                ColorSequenceKeypoint.new(0.5, Color3.new(1,1,1)),
+                ColorSequenceKeypoint.new(1, Color3.new(1,1,1)),
+            },
+        }, obj)
+        local ammo_count_text = esp.create_obj("TextLabel", {
+            Name="ESPAmmoCount", Parent=main_holder, ZIndex=5, BackgroundTransparency=1, BorderSizePixel=0,
+            AnchorPoint=Vector2.new(0.5,0), Position=UDim2.new(0.5,0,1,8),
+            Size=UDim2.fromOffset(100,ESP_FONT_SIZE + 4), Text="",
+            TextColor3=Color3.new(1,1,1), TextSize=ESP_FONT_SIZE,
+            FontFace=ESP_FONT_FACE or ESP_FONT_FALLBACK,
+            TextXAlignment=Enum.TextXAlignment.Center, TextYAlignment=Enum.TextYAlignment.Center,
+            TextStrokeTransparency=0, Visible=false,
+        }, obj)
+        -- ConstantPF-style health bar: dark full-height track, narrow fill that
+        -- grows from the bottom, and HP text positioned at the fill's upper edge.
+        local hpInitialThickness = math.clamp(esp_table.settings.enemy.health_bar_thickness or 2, 1, 3)
+        local health_bar_holder = esp.create_obj("Frame", {
+            Parent=main_holder, ZIndex=3, BackgroundColor3=Color3.fromRGB(22,22,22),
+            BackgroundTransparency=0,
+            Size=UDim2.new(0, hpInitialThickness, 1, 0),
+            Position=UDim2.new(0, -7, 0, 0), BorderSizePixel=0,
+        }, obj)
+        local health_bar_outline = esp.create_obj("UIStroke", {
+            Parent=health_bar_holder, ApplyStrokeMode=Enum.ApplyStrokeMode.Border,
+            LineJoinMode=Enum.LineJoinMode.Miter, Thickness=1,
+            Color=Color3.new(0, 0, 0), Transparency=0,
+        }, obj)
+        local main_health_bar = esp.create_obj("Frame", {
+            Parent=health_bar_holder, ZIndex=3, BorderSizePixel=0,
+            BackgroundTransparency=1, Size=UDim2.fromScale(1,1),
+        }, obj)
+        local health_bar_thing = esp.create_obj("Frame", {
+            Parent=main_health_bar, ZIndex=4, BorderSizePixel=0,
+            BackgroundColor3=Color3.fromRGB(0,255,42),
+            Size=UDim2.new(1,0,1,0), Position=UDim2.new(0,0,0,0),
+        }, obj)
+        local main_health_text = esp.create_obj("TextLabel", {
+            Name="HealthText", Parent=health_bar_thing, TextStrokeTransparency=0, BorderSizePixel=0,
+            TextSize=ESP_HEALTH_FONT_SIZE, TextXAlignment=Enum.TextXAlignment.Right,
+            TextYAlignment=Enum.TextYAlignment.Center,
+            FontFace=ESP_HEALTH_FONT_FACE or ESP_FONT_FACE or ESP_FONT_FALLBACK,
+            TextColor3=Color3.new(1,1,1), BackgroundTransparency=1,
+            AnchorPoint=Vector2.new(1,0.5), Size=UDim2.new(0,36,0,math.max(10, (ESP_HEALTH_FONT_SIZE or 10) + 2)),
+            Text="100", Position=UDim2.fromOffset(-8, 8), ZIndex=5,
+        }, obj)
+        local main_health_bar_color = esp.create_obj("UIGradient", {
+            Parent=health_bar_thing, Rotation=90,
+            Color=ColorSequence.new{
+                ColorSequenceKeypoint.new(0, Color3.new(1,1,1)),
+                ColorSequenceKeypoint.new(1, Color3.new(1,1,1)),
+            },
+        }, obj)
+
+
+plr.Root = main_holder
+local main_wireframe = plr_instance.Preview and {Visible=false} or esp.create_obj('WireframeHandleAdornment', {
+    Name='ClarityVec2Skeleton',Parent=workspace,AlwaysOnTop=true,CFrame=CFrame.new(),Scale=Vector3.one,Thickness=1,
+    Color3=Color3.new(1,1,1),Transparency=0,Visible=false,
+},obj)
+local team_check,dead_check,dist_check,skeleton_rate,max_distance,update_skeleton,weapon_enabled,box_rotation,gradient_rotate,gradient_spin,gradient_speed,holder_spin,holder_speed,refreshInterval
+local function applyEspTextOutline(label)
+    label.TextStrokeColor3=Color3.new(0,0,0)
+    label.TextStrokeTransparency=(label.Name=='ESPName' or label.Name=='ESPDisplayName') and 1 or 0
+end
+
+        function plr:forceupdate()
+            local targetColor = getTargetingColor(plr_instance)
+            team_check    = main_settings.team_check
+            dead_check    = main_settings.dead_check
+            dist_check    = main_settings.dist_check
+            skeleton_rate = main_settings.skeleton_rate <= 0 and 1e-10 or main_settings.skeleton_rate
+            max_distance  = main_settings.max_distance
+            refreshInterval = 1 / math.max(tonumber(main_settings.refresh_rate) or 144, 1)
+            update_skeleton = settings.skeleton
+            weapon_enabled  = settings.weapon
+            box_rotation    = settings.box_rotation
+            gradient_rotate = main_settings.gradient_rotate or 0
+            gradient_spin   = main_settings.gradient_spin
+            gradient_speed  = main_settings.gradient_speed or 0
+            holder_spin     = main_settings.holder_spin
+            holder_speed    = main_settings.holder_speed
+
+            local useCornerBox = settings.box_type == "Corner"
+            local boxOutline = settings.box_outline_color or { Color3.new(0, 0, 0), 0 }
+            local boxOutlineColor = boxOutline[1] or Color3.new(0, 0, 0)
+            local boxOutlineTransparency = math.clamp(tonumber(boxOutline[2]) or 0, 0, 1)
+            main_box.Enabled          = settings.box and not useCornerBox
+            main_box_outline_1.Enabled = settings.box and not useCornerBox
+            main_box_outline_2.Enabled = settings.box and not useCornerBox
+            main_box.Transparency          = settings.box_color[3]
+            main_box_outline_1.Transparency = boxOutlineTransparency
+            main_box_outline_2.Transparency = boxOutlineTransparency
+            -- Priority/Whitelist tint only the box face; outline color stays independent.
+            main_box_outline_1.Color = boxOutlineColor
+            main_box_outline_2.Color = boxOutlineColor
+            main_box_color.Rotation = (main_settings.gradient_rotate_enabled and (main_settings.gradient_rotate or 0) or 0)
+            main_box_color.Color = targetColor and ColorSequence.new(targetColor) or ColorSequence.new{
+                ColorSequenceKeypoint.new(0, settings.box_color[1]),
+                ColorSequenceKeypoint.new(1, settings.box_color[2]),
+            }
+            box_fill.Visible = settings.box_fill
+            box_fill.BackgroundColor3 = targetColor or settings.box_fill_color[1]
+            box_fill.BackgroundTransparency = 0
+            box_fill_gradient.Color = targetColor and ColorSequence.new(targetColor) or ColorSequence.new{
+                ColorSequenceKeypoint.new(0, settings.box_fill_color[1]),
+                ColorSequenceKeypoint.new(1, settings.box_fill_color[2]),
+            }
+            box_fill_gradient.Transparency = NumberSequence.new(
+                settings.box_fill_color[3] or 0.72,
+                settings.box_fill_color[4] or 0.82
+            )
+            box_fill_gradient.Rotation = (main_settings.gradient_rotate_enabled and (main_settings.gradient_rotate or 0) or 0)
+            if settings.box and settings.box_glow then
+                local glowSize = math.clamp(tonumber(settings.box_glow_size) or 24, 4, 40)
+                box_glow.Parent = main_holder
+                box_glow.Position = UDim2.new(0, -glowSize, 0, -glowSize)
+                box_glow.Size = UDim2.new(1, glowSize * 2 - 1, 1, glowSize * 2 - 1)
+                box_glow.ImageColor3 = targetColor or settings.box_glow_color[1]
+                box_glow.ImageTransparency = math.clamp(tonumber(settings.box_glow_transparency) or 0.8, 0, 1)
+                box_glow.Visible = true
+            else
+                box_glow.Visible = false
+                box_glow.Parent = nil
+            end
+            local hpThickness = math.clamp(tonumber(settings.health_bar_thickness) or 2, 1, 3)
+            -- Small fallback gap until the first projected box size is available.
+            local hpGap = 2
+            health_bar_holder.Size = UDim2.new(0, hpThickness, 1, 0)
+            health_bar_holder.Position = UDim2.new(0, -(hpThickness + hpGap), 0, 0)
+            health_bar_holder.ClipsDescendants = true
+            health_bar_holder.Visible = settings.health_bar
+            main_health_bar.Size = UDim2.new(1, 0, 1, 0)
+            main_health_bar.ClipsDescendants = true
+            main_health_bar.BackgroundTransparency = 1
+            health_bar_thing.Parent = main_health_bar
+            main_health_text.Visible          = false
+            main_health_text.FontFace         = ESP_HEALTH_FONT_FACE or ESP_FONT_FACE or ESP_FONT_FALLBACK
+            main_health_text.TextSize         = ESP_HEALTH_FONT_SIZE or ESP_FONT_SIZE
+            main_health_text.TextColor3       = targetColor or settings.health_text_color[1]
+            main_health_text.TextTransparency = settings.health_text_color[2]
+            applyEspTextOutline(main_health_text, false)
+            main_health_text.TextSize = ESP_HEALTH_FONT_SIZE or ESP_FONT_SIZE
+            main_name.Visible          = settings.name
+            main_name.TextColor3       = targetColor or settings.name_color[1]
+            main_name.FontFace         = ESP_NAME_FONT_FACE or ESP_FONT_FACE or ESP_FONT_FALLBACK
+            main_name.TextSize         = ESP_NAME_FONT_SIZE or ESP_FONT_SIZE
+            main_name.TextTransparency = settings.name_color[2]
+            applyEspTextOutline(main_name, false)
+            main_display_name.Visible = settings.display_name == true
+            local displayColor = settings.display_name_color or settings.name_color or {Color3.new(1,1,1), 0}
+            main_display_name.TextColor3 = targetColor or displayColor[1] or Color3.new(1,1,1)
+            main_display_name.TextTransparency = displayColor[2] or 0
+            main_display_name.FontFace = ESP_NAME_FONT_FACE or ESP_FONT_FACE or ESP_FONT_FALLBACK
+            main_display_name.TextSize = ESP_NAME_FONT_SIZE or ESP_FONT_SIZE
+            applyEspTextOutline(main_display_name, false)
+            avatar_image.Visible = settings.avatar == true
+            avatar_image.ImageColor3 = targetColor or Color3.new(1, 1, 1)
+            local avatarSize = math.clamp(settings.avatar_size or 32, 16, 64)
+            avatar_image.Size = UDim2.fromOffset(avatarSize, avatarSize)
+            avatar_image.Position = settings.avatar_position == "Right"
+                and UDim2.new(1, 6, 0, 0) or UDim2.new(0, -avatarSize - 6, 0, 0)
+            main_distance.Visible          = settings.distance
+            main_distance.FontFace         = ESP_FONT_FACE or ESP_FONT_FALLBACK
+            main_distance.TextSize         = ESP_FONT_SIZE
+            main_distance.TextColor3       = targetColor or settings.distance_color[1]
+            main_distance.TextTransparency = settings.distance_color[2]
+            main_weapon.Visible          = settings.weapon
+            main_weapon.FontFace         = ESP_FONT_FACE or ESP_FONT_FALLBACK
+            main_weapon.TextSize         = ESP_FONT_SIZE
+            main_weapon.TextScaled       = false
+            main_weapon.TextWrapped      = false
+            main_weapon.TextColor3       = targetColor or settings.weapon_color[1]
+            main_weapon.TextTransparency = settings.weapon_color[2]
+            main_wireframe.Visible      = settings.skeleton
+            main_wireframe.Color3       = targetColor or settings.skeleton_color[1]
+            main_wireframe.Transparency = settings.skeleton_color[2]
+
+SyncEspNameShadow(main_name)
+end
+
+
+local skeletonLines={}
+local hpOutlineAlpha=esp.create_obj('UIGradient',{Parent=health_bar_outline,Rotation=90},obj)
+local hpTrackAlpha=esp.create_obj('UIGradient',{Parent=health_bar_holder,Rotation=90},obj)
+local ammoOutlineAlpha=esp.create_obj('UIGradient',{Parent=ammo_bar_outline,Rotation=0},obj)
+local ammoTrackAlpha=esp.create_obj('UIGradient',{Parent=ammo_bar_holder,Rotation=0},obj)
+function plr:restoreAfterDeath() end
+function plr:togglevis(value) main_holder.Visible=value;main_wireframe.Visible=value and update_skeleton and not plr_instance.Preview end
+function plr:render(delta)
+    main_wireframe.Visible=false
+    if not settings.enabled or not plr_instance.Character or (plr_instance.Preview and (not window.Visible or not visuals.Page.Visible)) then main_holder.Visible=false; return end
+    local character=plr_instance.Character
+    local root=esp_table.get_root(plr_instance,character)
+    local _cam=getCamera()
+    if not root or not _cam then main_holder.Visible=false; return end
+    local humanoid=esp_table.get_humanoid(plr_instance)
+    local humanoid_health,humanoid_max_health=esp_table.get_health(plr_instance,character,humanoid)
+    if humanoid_health and humanoid_health<=0 then main_holder.Visible=false;return end
+    local humanoid_distance=(_cam.CFrame.Position-root.Position).Magnitude
+    local screenPoint,onScreen=_cam:WorldToViewportPoint(root.Position)
+    if not onScreen or screenPoint.Z<=0 then main_holder.Visible=false;return end
+    local _inset=Vector2.zero
+    local useServerPosition=false
+    local modelOrigin=root.Position
+    local get_gun=esp_table.get_gun
+
+            local cache, count = {}, 0
+            local rigParts = plr_instance.RigData and plr_instance.RigData.parts
+            if type(rigParts) == "table" then
+                for partName, part in pairs(rigParts) do
+                    if part and part.Parent and _IsA(part, "BasePart") and isBodyPart(partName) then
+                        cache[partName] = { part.CFrame, part.Size }
+                        count += 1
+                    end
+                end
+            elseif character and typeof(character) == "Instance" then
+                -- Support nested Body/Proxy model layouts. Read only actual
+                -- BasePart transforms from the local rig hierarchy.
+                local childrenOK, characterChildren = pcall(function() return character:GetDescendants() end)
+                if childrenOK and type(characterChildren) == "table" then
+                    for _, part in ipairs(characterChildren) do
+                        if part and part.Parent and _IsA(part, "BasePart") and isBodyPart(part.Name) then
+                            cache[part.Name] = { part.CFrame, part.Size }
+                            count += 1
+                        end
+                    end
+                end
+            end
+
+            if count <= 0 then
+                plr:togglevis(false)
+                return
+            end
+
+            local corners
+            if count > 0 then
+                local boundsCFrame, boundsSize = getBoundingBox(cache)
+                corners = calculateCorners(boundsCFrame, boundsSize)
+            end
+            plr:togglevis(true)
+
+            local boxRoot = root
+            if not boxRoot then
+                for _, part in pairs(plr_instance.RigData and plr_instance.RigData.parts or {}) do
+                    if part and part.Parent and _IsA(part, "BasePart") then
+                        boxRoot = part
+                        break
+                    end
+                end
+            end
+            local pos, size = resolveScreenBox(_cam, boxRoot, corners, settings.box_sizing)
+            if not pos or not size then plr:togglevis(false) return end
+            if useServerPosition then
+                local modelScreen = _cam:WorldToViewportPoint(modelOrigin)
+                pos += _Vector2new(screenPoint.X - modelScreen.X, screenPoint.Y - modelScreen.Y)
+            end
+            main_holder.Position = UDim2.fromOffset(math.floor(pos.X - _inset.X + 0.5), math.floor(pos.Y - _inset.Y + 0.5))
+            main_holder.Size = UDim2.fromOffset(math.floor(size.X + 0.5), math.floor(size.Y + 0.5))
+            local currentTargetColor = getTargetingColor(plr_instance)
+            updateCornerBoxSegments(
+                corner_box_segments,
+                settings.box and settings.box_type == "Corner",
+                size.X, size.Y,
+                currentTargetColor or settings.box_color[1],
+                (settings.box_outline_color and settings.box_outline_color[1]) or Color3.new(0, 0, 0),
+                settings.box_color[3],
+                (settings.box_outline_color and settings.box_outline_color[2]) or 0,
+                settings.box_corner_length,
+                settings.box_corner_thickness
+            )
+            main_holder.Rotation = holder_spin and tick() * (holder_speed or 0) % 360 or 0
+            -- Gradient rotate sets a static angle; Gradient spin adds animation independently.
+            local baseGradientAngle = main_settings.gradient_rotate_enabled and (main_settings.gradient_rotate or 0) or 0
+            local spinOffset = main_settings.gradient_spin and ((tick() * (main_settings.gradient_speed or 0)) % 360) or 0
+            local gradientAngle = (baseGradientAngle + spinOffset) % 360
+            main_box_color.Rotation = gradientAngle
+            box_fill_gradient.Rotation = gradientAngle
+
+            main_distance.Text = mathround(humanoid_distance) .. "m"
+            -- Lower ESP elements use one centered vertical stack. This keeps
+            -- distance, weapon metadata and ammunition from overlapping when
+            -- individual toggles are enabled in different combinations.
+            local underFontSize = math.clamp(tonumber(ESP_FONT_SIZE) or 9, 4, 24)
+            local underLineHeight = underFontSize + 4
+            main_distance.TextSize = underFontSize
+            main_distance.Size = UDim2.fromOffset(math.max(120, math.min(320, size.X + 80)), underLineHeight)
+            main_distance.TextXAlignment = Enum.TextXAlignment.Center
+            main_distance.TextYAlignment = Enum.TextYAlignment.Center
+            main_distance.TextScaled = false
+            main_distance.TextWrapped = false
+            main_weapon.TextSize = underFontSize
+            main_weapon.TextXAlignment = Enum.TextXAlignment.Left
+            main_weapon.TextYAlignment = Enum.TextYAlignment.Center
+            main_weapon.TextScaled = false
+            main_weapon.TextWrapped = false
+            main_name.Text = tostring(plr_instance.Name or "")
+            main_display_name.Text = tostring(plr_instance.DisplayName or plr_instance.Name or "")
+            main_display_name.Position = UDim2.new(0.5, 0, 0, -32)
+            if plr_instance._AvatarUserId ~= plr_instance.UserId then
+                plr_instance._AvatarUserId = plr_instance.UserId
+                if tonumber(plr_instance.UserId) and tonumber(plr_instance.UserId) > 0 then
+                    avatar_image.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(plr_instance.UserId) .. "&w=150&h=150"
+                else
+                    avatar_image.Image = ""
+                end
+            end
+            if avatar_image.Visible then
+                local avatarSize = math.clamp(settings.avatar_size or 32, 16, 64)
+                avatar_image.Size = UDim2.fromOffset(avatarSize, avatarSize)
+                -- Keep the square avatar directly beside the username text.
+                -- TextBounds gives the rendered username width, so the image follows
+                -- the text instead of being pinned to the ESP box edge.
+                local usernameWidth = main_name.TextBounds.X
+                local usernameCenterY = -17
+                local avatarY = usernameCenterY - math.floor((avatarSize - 13) / 2)
+                if settings.avatar_position == "Right" then
+                    avatar_image.AnchorPoint = Vector2.new(0, 0)
+                    avatar_image.Position = UDim2.new(0.5, math.floor(usernameWidth / 2) + 5, 0, avatarY)
+                else
+                    avatar_image.AnchorPoint = Vector2.new(1, 0)
+                    avatar_image.Position = UDim2.new(0.5, -math.floor(usernameWidth / 2) - 5, 0, avatarY)
+                end
+            end
+
+            do
+                local weaponInfo = plr_instance.WeaponInfo
+                local gameState = plr_instance.State or {}
+                local gun = get_gun(plr_instance, character, humanoid)
+                main_weapon.Text = gun and string.upper(tostring(gun)) or ""
+
+                local clipSize = tonumber(type(weaponInfo) == "table" and weaponInfo.clipSize)
+                    or tonumber(gameState.clipSize) or 0
+                local clip = math.max(0, tonumber(gameState.clip) or 0)
+                local reserve = math.max(0, tonumber(gameState.reserve) or 0)
+                local hasAmmo = clipSize > 0
+                local ammoRatio = hasAmmo and math.clamp(clip / clipSize, 0, 1) or 0
+                local ammoColors = settings.ammo_color or {}
+                local ammoTop = ammoColors[1] or Color3.fromRGB(0, 255, 42)
+                local ammoMiddle = ammoColors[2] or Color3.fromRGB(255, 200, 0)
+                local ammoBottom = ammoColors[3] or Color3.fromRGB(255, 0, 0)
+                local ammoTopAlpha = math.clamp(tonumber(ammoColors[4]) or 0, 0, 1)
+                local ammoMiddleAlpha = math.clamp(tonumber(ammoColors[5]) or 0, 0, 1)
+                local ammoBottomAlpha = math.clamp(tonumber(ammoColors[6]) or 0, 0, 1)
+                local ammoBarType = tostring(settings.ammo_bar_type or "Static")
+                if ammoBarType ~= "Static" and ammoBarType ~= "Dynamic" and ammoBarType ~= "Gradient" then
+                    ammoBarType = "Static"
+                end
+                local ammoBackground = settings.ammo_bar_background_color or { Color3.fromRGB(22, 22, 22), 0 }
+                local ammoOutline = settings.ammo_bar_outline_color or { Color3.new(0, 0, 0), 0 }
+
+                local showAmmoBar = settings.ammo_bar == true and hasAmmo
+                local showAmmoCount = settings.ammo_count == true and hasAmmo
+                local showWeapon = weapon_enabled and gun ~= nil
+                local showWeaponIcon = settings.weapon_icon == true
+                    and gun ~= nil and type(weaponInfo) == "table"
+                    and type(weaponInfo.icon) == "string" and weaponInfo.icon ~= ""
+
+                -- Match the reference layout: ammo bar directly beneath the box,
+                -- count below the bar, then the weapon icon and weapon name.
+                local stackY = 2
+                local stackGap = 2
+                -- Bind the Ammo Bar directly to the live ESP box width.
+                -- Scale=1 makes its left and right edges track main_holder exactly
+                -- as the box grows/shrinks with distance, camera angle and pose.
+                local barWidth = math.max(1, tonumber(size.X) or 1)
+                local barHeight = math.clamp(tonumber(settings.ammo_bar_thickness) or 2, 1, 3)
+                local barGap = math.clamp(tonumber(settings.ammo_bar_gap) or 2, 0, 8)
+                local barOuterHeight = barHeight
+
+                -- Same Health Bar construction, rotated horizontally:
+                -- dark track, black outline, clipped fill growing left-to-right.
+                -- Use parent-relative width, not a clamped pixel width.
+                ammo_bar_holder.Visible = showAmmoBar
+                ammo_bar_holder.AnchorPoint = Vector2.new(0, 0)
+                ammo_bar_holder.Size = UDim2.new(1, 0, 0, barOuterHeight)
+                ammo_bar_holder.Position = UDim2.new(0, 0, 1, stackY)
+                ammo_bar_holder.BackgroundColor3 = ammoBackground[1] or Color3.fromRGB(22, 22, 22)
+                ammo_bar_holder.BackgroundTransparency = math.clamp(tonumber(ammoBackground[2]) or 0, 0, 1)
+                ammo_bar_holder.ClipsDescendants = true
+                ammo_bar_outline.Thickness = 1
+                ammo_bar_outline.Color = ammoOutline[1] or Color3.new(0, 0, 0)
+                ammo_bar_outline.Transparency = math.clamp(tonumber(ammoOutline[2]) or 0, 0, 1)
+                main_ammo_bar.AnchorPoint = Vector2.new(0, 0)
+                main_ammo_bar.Position = UDim2.new(0, 0, 0, 0)
+                main_ammo_bar.Size = UDim2.new(1, 0, 1, 0)
+                main_ammo_bar.ClipsDescendants = true
+                -- Exact Health Bar flow with the fill axis rotated: Health uses
+                -- AnchorPoint (0,1) and fills upward; Ammo uses (0,0) and fills rightward.
+                ammo_bar_thing.AnchorPoint = Vector2.new(0, 0)
+                ammo_bar_thing.Position = UDim2.new(0, 0, 0, 0)
+                ammo_bar_thing.Size = UDim2.new(1, 0, 1, 0)
+
+                -- Match Health Bar's frame-delta smoothing and reset when the
+                -- observed player changes weapons (no old-magazine interpolation).
+                if plr.ammoWeaponName ~= gun then
+                    plr.ammoWeaponName = gun
+                    plr.ammoFillRatio = ammoRatio
+                end
+                local previousAmmoFill = math.clamp(tonumber(plr.ammoFillRatio) or ammoRatio, 0, 1)
+                local ammoSmoothAlpha = math.clamp((tonumber(delta) or (1 / 60)) * 14, 0, 1)
+                local visualAmmoRatio = math.clamp(
+                    previousAmmoFill + (ammoRatio - previousAmmoFill) * ammoSmoothAlpha, 0, 1
+                )
+                plr.ammoFillRatio = visualAmmoRatio
+                ammo_bar_thing.Size = UDim2.new(visualAmmoRatio, 0, 1, 0)
+
+                -- The color modes mirror Health Bar's Static / Dynamic /
+                -- Gradient behavior. Gradient runs left-to-right so the full-
+                -- full-ammo color stays at the RIGHT end of the horizontal gradient.
+                local ammoTargetColor = getTargetingColor(plr_instance)
+                if ammoTargetColor then
+                    ammo_bar_gradient.Enabled = false
+                    ammo_bar_thing.BackgroundColor3 = ammoTargetColor
+                    ammo_bar_thing.BackgroundTransparency = 0
+                elseif ammoBarType == "Dynamic" then
+                    local dynamicAlpha = visualAmmoRatio <= 0.5
+                        and (ammoBottomAlpha + (ammoMiddleAlpha - ammoBottomAlpha) * visualAmmoRatio * 2)
+                        or (ammoMiddleAlpha + (ammoTopAlpha - ammoMiddleAlpha) * (visualAmmoRatio - 0.5) * 2)
+                    ammo_bar_gradient.Enabled = false
+                    ammo_bar_thing.BackgroundColor3 = HealthColorAt(ammoTop, ammoMiddle, ammoBottom, visualAmmoRatio)
+                    ammo_bar_thing.BackgroundTransparency = math.clamp(dynamicAlpha, 0, 1)
+                elseif ammoBarType == "Gradient" then
+                    local leftColor, middleColor, rightColor = ammoBottom, ammoMiddle, ammoTop
+                    local leftAlpha, middleAlpha, rightAlpha = ammoBottomAlpha, ammoMiddleAlpha, ammoTopAlpha
+                    ammo_bar_gradient.Enabled = true
+                    ammo_bar_thing.BackgroundColor3 = Color3.new(1, 1, 1)
+                    ammo_bar_thing.BackgroundTransparency = 0
+                    ammo_bar_gradient.Rotation = 0
+                    ammo_bar_gradient.Color = ColorSequence.new{
+                        ColorSequenceKeypoint.new(0, leftColor),
+                        ColorSequenceKeypoint.new(0.5, middleColor),
+                        ColorSequenceKeypoint.new(1, rightColor),
+                    }
+                    ammo_bar_gradient.Transparency = NumberSequence.new{
+                        NumberSequenceKeypoint.new(0, math.clamp(leftAlpha, 0, 1)),
+                        NumberSequenceKeypoint.new(0.5, math.clamp(middleAlpha, 0, 1)),
+                        NumberSequenceKeypoint.new(1, math.clamp(rightAlpha, 0, 1)),
+                    }
+                else
+                    ammo_bar_gradient.Enabled = false
+                    ammo_bar_thing.BackgroundColor3 = ammoTop
+                    ammo_bar_thing.BackgroundTransparency = ammoTopAlpha
+                end
+                if showAmmoBar then
+                    stackY = stackY + barOuterHeight + barGap
+                end
+
+                ammo_count_text.Visible = showAmmoCount
+                ammo_count_text.Text = string.format("%d / %d", clip, reserve)
+                ammo_count_text.TextColor3 = getTargetingColor(plr_instance) or settings.ammo_count_color[1]
+                ammo_count_text.TextTransparency = settings.ammo_count_color[2] or 0
+                ammo_count_text.TextSize = underFontSize
+                ammo_count_text.FontFace = ESP_FONT_FACE or ESP_FONT_FALLBACK
+                ammo_count_text.TextScaled = false
+                ammo_count_text.TextWrapped = false
+                ammo_count_text.Size = UDim2.fromOffset(math.max(70, math.min(180, barWidth)), underLineHeight)
+                ammo_count_text.AnchorPoint = Vector2.new(0.5, 0)
+                ammo_count_text.Position = UDim2.new(0.5, 0, 1, stackY)
+                if showAmmoCount then
+                    stackY = stackY + underLineHeight + stackGap
+                end
+
+                -- Put the icon on its own centered row, followed by the weapon
+                -- name on a separate row, matching the supplied screenshot.
+                local iconSize = math.clamp(tonumber(settings.weapon_icon_size) or 36, 12, 96)
+                local iconWidth = showWeaponIcon and iconSize or 0
+                local iconHeight = showWeaponIcon and math.max(4, math.floor(iconSize / 3 + 0.5)) or 0
+                weapon_icon_image.Visible = showWeaponIcon
+                weapon_icon_image.Image = showWeaponIcon and weaponInfo.icon or ""
+                weapon_icon_image.ImageColor3 = getTargetingColor(plr_instance) or settings.weapon_icon_color[1]
+                weapon_icon_image.ImageTransparency = settings.weapon_icon_color[2] or 0
+                weapon_icon_image.AnchorPoint = Vector2.new(0.5, 0)
+                weapon_icon_image.Size = UDim2.fromOffset(iconWidth, iconHeight)
+                weapon_icon_image.Position = UDim2.new(0.5, 0, 1, stackY)
+
+                local iconEffects = ReadWeaponIconEffects()
+                local iconAsset = showWeaponIcon and weaponInfo.icon or ""
+                local shadowImage = plr.weapon_icon_shadow_image
+                if shadowImage then
+                    shadowImage.Visible = showWeaponIcon and iconEffects.Shadow
+                    shadowImage.Image = iconAsset
+                    shadowImage.ImageColor3 = iconEffects.ShadowColor
+                    shadowImage.ImageTransparency = iconEffects.ShadowTransparency
+                    shadowImage.Size = UDim2.fromOffset(iconWidth, iconHeight)
+                    shadowImage.Position = UDim2.new(
+                        0.5, iconEffects.ShadowOffset, 1, stackY + iconEffects.ShadowOffset
+                    )
+                end
+                for OutlineIndex, OutlineImage in ipairs(plr.weapon_icon_outline_images or {}) do
+                    local Offset = WeaponIconOutlineOffsets[OutlineIndex]
+                    OutlineImage.Visible = showWeaponIcon and iconEffects.Outline
+                    OutlineImage.Image = iconAsset
+                    OutlineImage.ImageColor3 = iconEffects.OutlineColor
+                    OutlineImage.ImageTransparency = iconEffects.OutlineTransparency
+                    OutlineImage.Size = UDim2.fromOffset(iconWidth, iconHeight)
+                    OutlineImage.Position = UDim2.new(
+                        0.5, Offset[1] * iconEffects.OutlineThickness,
+                        1, stackY + Offset[2] * iconEffects.OutlineThickness
+                    )
+                end
+                if showWeaponIcon then
+                    stackY = stackY + iconHeight + 1
+                end
+
+                main_weapon.Visible = showWeapon
+                if showWeapon then
+                    main_weapon.AnchorPoint = Vector2.new(0.5, 0)
+                    main_weapon.TextSize = underFontSize
+                    main_weapon.FontFace = ESP_FONT_FACE or ESP_FONT_FALLBACK
+                    main_weapon.TextScaled = false
+                    main_weapon.TextWrapped = false
+                    main_weapon.Size = UDim2.fromOffset(math.max(70, math.min(220, size.X + 40)), underLineHeight)
+                    main_weapon.Position = UDim2.new(0.5, 0, 1, stackY)
+                    main_weapon.TextXAlignment = Enum.TextXAlignment.Center
+                    main_weapon.TextColor3 = getTargetingColor(plr_instance) or settings.weapon_color[1] or Color3.new(1, 1, 1)
+                    main_weapon.TextTransparency = settings.weapon_color[2] or 0
+                    stackY = stackY + underLineHeight + stackGap
+                end
+
+                -- Distance remains available, but is placed after the weapon
+                -- stack so it cannot push the ammo bar away from the box edge.
+                if main_distance.Visible then
+                    main_distance.Position = UDim2.new(0.5, 0, 1, stackY)
+                    stackY = stackY + underLineHeight + stackGap
+                end
+            end -- scoped weapon/ammo layout locals
+
+            local healthRatio = 0
+            if humanoid_health ~= nil and humanoid_max_health and humanoid_max_health > 0 then
+                healthRatio = math.clamp(humanoid_health / humanoid_max_health, 0, 1)
+            end
+            -- Keep the health track exactly the height of the current ESP box.
+            -- Anchor the fill to the bottom edge so rounding/smoothing cannot
+            -- make it extend above or below the box.
+            local hpThickness = math.clamp(tonumber(settings.health_bar_thickness) or 2, 1, 3)
+            local insideHealthText = settings.health_text_mode == "Inside"
+            -- Distance-based spacing: far = 4 px, medium = 3 px, close = 2 px.
+            local hpGap = humanoid_distance >= 150 and 3 or (humanoid_distance >= 60 and 3 or 3)
+            health_bar_holder.Size = UDim2.new(0, hpThickness, 1, 0)
+            health_bar_holder.Position = UDim2.new(0, -(hpThickness + hpGap), 0, 0)
+            -- The fill stays clipped to the narrow track. In Inside mode only
+            -- the text may overflow horizontally over the track.
+            health_bar_holder.ClipsDescendants = not insideHealthText
+            local healthBackground = settings.health_bar_background_color or { Color3.fromRGB(22, 22, 22), 0 }
+            local healthOutline = settings.health_bar_outline_color or { Color3.new(0, 0, 0), 0 }
+            health_bar_holder.BackgroundColor3 = healthBackground[1] or Color3.fromRGB(22, 22, 22)
+            health_bar_holder.BackgroundTransparency = math.clamp(tonumber(healthBackground[2]) or 0, 0, 1)
+            health_bar_outline.Color = healthOutline[1] or Color3.new(0, 0, 0)
+            health_bar_outline.Transparency = math.clamp(tonumber(healthOutline[2]) or 0, 0, 1)
+            main_health_bar.Size = UDim2.new(1, 0, 1, 0)
+            main_health_bar.ClipsDescendants = true
+            -- Keep smoothing state outside the GUI Size property. This avoids
+            -- frame-to-frame feedback when the track/text is reparented or resized.
+            if plr.healthFillCharacter ~= character then
+                plr.healthFillCharacter = character
+                plr.healthFillRatio = healthRatio
+            end
+            local previousFill = math.clamp(tonumber(plr.healthFillRatio) or healthRatio, 0, 1)
+            local healthDelta = math.clamp(tonumber(delta) or (1 / 60), 0, 0.12)
+            local smoothAlpha = 1 - math.exp(-healthDelta * 10)
+            local smoothedFill = math.clamp(previousFill + (healthRatio - previousFill) * smoothAlpha, 0, 1)
+            if math.abs(healthRatio - smoothedFill) < 0.0005 then
+                smoothedFill = healthRatio
+            end
+            plr.healthFillRatio = smoothedFill
+            health_bar_thing.AnchorPoint = Vector2.new(0, 1)
+            health_bar_thing.Size = UDim2.new(1, 0, smoothedFill, 0)
+            health_bar_thing.Position = UDim2.new(0, 0, 1, 0)
+            -- Keep the health number at its configured font size at every distance.
+            do
+                local hpTextSize = tonumber(ESP_HEALTH_FONT_SIZE) or tonumber(ESP_FONT_SIZE) or 8
+                main_health_text.TextSize = hpTextSize
+                main_health_text.Size = UDim2.fromOffset(48, hpTextSize + 4)
+                main_health_text.TextScaled = false
+                main_health_text.TextWrapped = false
+            end
+            main_health_text.TextYAlignment = Enum.TextYAlignment.Center
+            if insideHealthText then
+                main_health_text.Parent = health_bar_holder
+                main_health_text.AnchorPoint = Vector2.new(0.5, 0.5)
+                main_health_text.TextXAlignment = Enum.TextXAlignment.Center
+                main_health_text.Position = UDim2.new(0.5, 0, 1 - smoothedFill, 0)
+                main_health_text.ZIndex = 10
+            else
+                health_bar_holder.ClipsDescendants = true
+                main_health_text.Parent = main_holder
+                main_health_text.AnchorPoint = Vector2.new(1, 0.5)
+                main_health_text.TextXAlignment = Enum.TextXAlignment.Right
+                main_health_text.Position = UDim2.new(0, -(hpThickness + hpGap + 2), 1 - smoothedFill, 0)
+            end
+            main_health_text.Text = humanoid_health and tostring(math.ceil(humanoid_health)) or "???"
+            main_health_text.Visible = settings.health_bar and settings.health_text and humanoid_health ~= nil and humanoid_max_health ~= nil and humanoid_health < humanoid_max_health
+
+            health_bar_thing.BackgroundTransparency = settings.health_bar_color[4] or 0
+            local targetColor = getTargetingColor(plr_instance)
+            if targetColor then
+                main_health_bar_color.Enabled = false
+                main_health_bar_color.Parent = nil
+                health_bar_thing.BackgroundColor3 = targetColor
+            else
+                -- Visible picker order is bottom/middle/top; profile storage is top/middle/bottom.
+                local healthTop = settings.health_bar_color[1] or Color3.fromRGB(0, 255, 42)
+                local healthMiddle = settings.health_bar_color[2] or Color3.fromRGB(255, 200, 0)
+                local healthBottom = settings.health_bar_color[3] or Color3.fromRGB(255, 0, 0)
+                local barStyle = settings.health_bar_type or "Dynamic"
+                if barStyle == "Dynamic" then
+                    main_health_bar_color.Enabled = false
+                    main_health_bar_color.Parent = nil
+                    health_bar_thing.BackgroundColor3 = HealthColorAt(healthTop, healthMiddle, healthBottom, healthRatio)
+                    local a,b,c=settings.health_bar_color[4] or 0,settings.health_bar_color[5] or 0,settings.health_bar_color[6] or 0
+                    health_bar_thing.BackgroundTransparency=healthRatio<=.5 and (c+(b-c)*healthRatio*2) or (b+(a-b)*(healthRatio-.5)*2)
+                elseif barStyle == "Gradient" then
+                    main_health_bar_color.Parent = health_bar_thing
+                    main_health_bar_color.Enabled = true
+                    health_bar_thing.BackgroundColor3 = Color3.new(1, 1, 1)
+                    main_health_bar_color.Color = ColorSequence.new{
+                        ColorSequenceKeypoint.new(0, healthTop),
+                        ColorSequenceKeypoint.new(0.5, healthMiddle),
+                        ColorSequenceKeypoint.new(1, healthBottom),
+                    }
+                    main_health_bar_color.Rotation = 90
+                    health_bar_thing.BackgroundTransparency=0
+                    main_health_bar_color.Transparency=NumberSequence.new{NumberSequenceKeypoint.new(0,settings.health_bar_color[4] or 0),NumberSequenceKeypoint.new(.5,settings.health_bar_color[5] or 0),NumberSequenceKeypoint.new(1,settings.health_bar_color[6] or 0)}
+                else
+                    main_health_bar_color.Enabled = false
+                    main_health_bar_color.Parent = nil
+                    -- Static mode uses the full-health (top) color picker.
+                    health_bar_thing.BackgroundColor3 = healthTop
+                end
+            end
+            main_health_text.TextColor3 = targetColor or settings.health_text_color[1]
+            main_health_text.TextTransparency = targetColor and 0 or (settings.health_text_color[2] or 0)
+
+
+
+-- Vec2 skeleton_order / pair construction; project the pairs into the same UI
+-- surface as the box, so it also works over Clarity's WorldModel preview.
+local n=0
+if update_skeleton and plr_instance.Preview then
+    for part_name,info in pairs(cache) do
+        local parent_info=cache[skeleton_order[part_name]]
+        if parent_info then
+            local a=_cam:WorldToViewportPoint(info[1].Position)
+            local b=_cam:WorldToViewportPoint(parent_info[1].Position)
+            if a.Z>0 and b.Z>0 then
+                n+=1
+                local line=skeletonLines[n]
+                if not line then line=esp.create_obj('Frame',{Parent=main_holder,BorderSizePixel=0,AnchorPoint=Vector2.new(.5,.5),ZIndex=6},obj);skeletonLines[n]=line end
+                local av,bv=Vector2.new(a.X,a.Y),Vector2.new(b.X,b.Y)
+                local d=bv-av;local middle=(av+bv)*.5-pos
+                line.Position=UDim2.fromOffset(middle.X,middle.Y)
+                line.Size=UDim2.fromOffset(d.Magnitude,1)
+                line.Rotation=math.deg(math.atan2(d.Y,d.X))
+                line.BackgroundColor3=settings.skeleton_color[1];line.BackgroundTransparency=settings.skeleton_color[2];line.Visible=true
+            end
         end
     end
-    if f.esp_skeleton then
-        local c=Color3.fromRGB(225,225,225)
-        local pts=data.Joints or {head={W*.5,H*.12},neck={W*.5,H*.23},hip={W*.5,H*.56},
-            ls={W*.27,H*.27},rs={W*.73,H*.27},le={W*.18,H*.43},re={W*.82,H*.43},
-            lh={W*.15,H*.59},rh={W*.85,H*.59},lk={W*.38,H*.76},rk={W*.62,H*.76},
-            lf={W*.35,H*.96},rf={W*.65,H*.96}}
-        for _,pair in ipairs({{"head","neck"},{"neck","ls"},{"neck","rs"},{"neck","hip"},
-            {"ls","le"},{"le","lh"},{"rs","re"},{"re","rh"},
-            {"hip","lk"},{"lk","lf"},{"hip","rk"},{"rk","rf"}}) do
-            local a,b=pts[pair[1]],pts[pair[2]]
-            if a and b then stroke(a[1],a[2],b[1],b[2],c,1) end
+end
+for i=n+1,#skeletonLines do skeletonLines[i].Visible=false end
+if not plr_instance.Preview then
+    main_wireframe:Clear()
+    main_wireframe.Visible=update_skeleton and main_holder.Visible
+    if update_skeleton then
+        -- Original vec2 root-relative WireframeHandleAdornment renderer.
+        local root_pos=root.CFrame
+        main_wireframe.Adornee=root
+        local points,counter={},0
+        for part_name,info in pairs(cache) do
+            local parent_part=skeleton_order[part_name]
+            local parent_info=parent_part and cache[parent_part]
+            if not parent_info then continue end
+            points[counter+1]=_VectorToObjectSpace(root_pos,info[1].Position-root_pos.Position)
+            points[counter+2]=_VectorToObjectSpace(root_pos,parent_info[1].Position-root_pos.Position)
+            counter+=2
+        end
+        main_wireframe:AddLines(points)
+    end
+end
+-- Alpha is opacity in Clarity and transparency in vec2. Keep effects coupled.
+for _,text in ipairs({main_weapon,ammo_count_text,main_health_text}) do
+    text.TextStrokeTransparency=text.TextTransparency
+end
+local iconAlpha=weapon_icon_image.ImageTransparency
+plr.weapon_icon_shadow_image.ImageTransparency=1-(1-iconAlpha)*(1-.35)
+for _,outline in ipairs(plr.weapon_icon_outline_images) do outline.ImageTransparency=iconAlpha end
+local hpAlpha=settings.health_bar_type=='Gradient' and math.min(settings.health_bar_color[4],settings.health_bar_color[5],settings.health_bar_color[6]) or health_bar_thing.BackgroundTransparency
+health_bar_outline.Transparency=hpAlpha
+health_bar_holder.BackgroundTransparency=hpAlpha
+local ammoAlpha=settings.ammo_bar_type=='Gradient' and math.min(settings.ammo_color[4],settings.ammo_color[5],settings.ammo_color[6]) or ammo_bar_thing.BackgroundTransparency
+ammo_bar_outline.Transparency=ammoAlpha
+ammo_bar_holder.BackgroundTransparency=ammoAlpha
+local function effectAlpha(outlineGradient,trackGradient,outline,track,palette,gradientMode,reverse)
+    outlineGradient.Enabled=gradientMode;trackGradient.Enabled=gradientMode
+    if gradientMode then
+        local a,b,c=palette[4] or 0,palette[5] or 0,palette[6] or 0
+        if reverse then a,c=c,a end
+        local sequence=NumberSequence.new{NumberSequenceKeypoint.new(0,a),NumberSequenceKeypoint.new(.5,b),NumberSequenceKeypoint.new(1,c)}
+        outlineGradient.Transparency=sequence;trackGradient.Transparency=sequence
+        outline.Transparency=0;track.BackgroundTransparency=0
+    end
+end
+effectAlpha(hpOutlineAlpha,hpTrackAlpha,health_bar_outline,health_bar_holder,settings.health_bar_color,settings.health_bar_type=='Gradient',false)
+effectAlpha(ammoOutlineAlpha,ammoTrackAlpha,ammo_bar_outline,ammo_bar_holder,settings.ammo_color,settings.ammo_bar_type=='Gradient',true)
+
+SyncEspNameShadow(main_name)
+end
+plr:forceupdate()
+end
+
+destroy_esp=function(proxy)
+    local plr=loaded_plrs[proxy];if not plr then return end
+    for _,c in ipairs(plr.connections) do c:Disconnect() end
+    for _,o in ipairs(plr.obj) do o:Destroy() end
+    loaded_plrs[proxy]=nil
+end
+
+    -- Model-first adapter for this experience.
+    -- Live parts provide box dimensions and skeleton shape. Server Check optionally
+    -- offsets the existing Vec2 overlay to the snapshot's authoritative server origin.
+    -- Health, team, weapon and ammo data are acquired independently of this toggle.
+    local function makeGamePlayerProxy(model)
+        local added = Instance.new("BindableEvent")
+        local removing = Instance.new("BindableEvent")
+        TrackRuntimeObject(added)
+        TrackRuntimeObject(removing)
+        return {
+            Model = model,
+            Slot = nil,
+            Name = model and model.Name or "Player",
+            DisplayName = model and model.Name or "Player",
+            UserId = 0,
+            Team = nil,
+            TeamColor = nil,
+            Character = nil,
+            State = {},
+            WeaponInfo = nil,
+            VisualsOff = false,
+            CharacterAdded = added.Event,
+            CharacterRemoving = removing.Event,
+            _CharacterAddedEvent = added,
+            _CharacterRemovingEvent = removing,
+            _AvatarUserId = nil,
+        }
+    end
+
+    local function setGameProxyCharacter(proxy, body)
+        if proxy.Character == body then return end
+        local previous = proxy.Character
+        if previous and proxy._CharacterRemovingEvent then
+            pcall(function() proxy._CharacterRemovingEvent:Fire(previous) end)
+        end
+        proxy.Character = body
+        if body and proxy._CharacterAddedEvent then
+            pcall(function() proxy._CharacterAddedEvent:Fire(body) end)
         end
     end
-    if f.esp_name then
-        local name=ui("TextLabel",parent,{Position=UDim2.fromOffset(-35,-19),Size=UDim2.fromOffset(W+70,15),
-            BackgroundTransparency=1,Text=data.Name or "Player",TextSize=12,Font=Enum.Font.ArialBold,
-            TextColor3=Color3.new(1,1,1),TextXAlignment=Enum.TextXAlignment.Center,ZIndex=6})
-        if window.BoldFont then name.FontFace=window.BoldFont end
-        local shadow=name:Clone();shadow.Name="NameShadow";shadow.TextColor3=Color3.new(0,0,0)
-        shadow.Position=UDim2.fromOffset(-34,-18);shadow.ZIndex=5;shadow.Parent=parent
-    end
-    local bottom=H+4
-    if f.esp_weapon and (preview or data.Weapon~="") then smallText(parent,data.Weapon or "weapon",-22,bottom,W+44);bottom=bottom+11 end
-    if f.esp_weapon_icon then
-        local texture=data.Icon
-        if texture and texture~="" then
-            local icon=ui("ImageLabel",parent,{Image=texture,BackgroundTransparency=1,
-                Position=UDim2.fromOffset(W/2-8,bottom),Size=UDim2.fromOffset(16,16),ZIndex=6})
-            local shadow=icon:Clone();shadow.Name="WeaponIconShadow";shadow.ImageColor3=Color3.new(0,0,0)
-            shadow.ImageTransparency=0.45;shadow.Position=UDim2.fromOffset(W/2-7,bottom+1)
-            shadow.ZIndex=5;shadow.Parent=parent
-        elseif preview then
-            ui("Frame",parent,{Position=UDim2.fromOffset(W/2-7,bottom+3),
-                Size=UDim2.fromOffset(14,7),BackgroundColor3=Color3.fromRGB(210,210,210),ZIndex=6})
+
+    local GameModelFieldAliases = {
+        health = { health=true, currenthealth=true, ihealth=true, healthcurrent=true },
+        armor = { armor=true, iarmor=true, armour=true, currentarmor=true },
+        flags = { flags=true, playerflags=true, iflags=true },
+        weaponId = { weaponid=true, weapon_id=true, weapon=true, heldweaponid=true, iweaponid=true, equippedweaponid=true },
+        weaponKey = { weaponkey=true, itemid=true, iitemid=true, itemkey=true, helditemid=true },
+        weaponName = { weaponname=true, weapon_name=true, heldweapon=true, itemname=true, displayweaponname=true },
+        weaponInfo = { weaponinfo=true, weaponmetadata=true, heldweaponinfo=true },
+        clip = { clip=true, ammo=true, currentammo=true, magazine=true, iclip=true, icliplocal=true, currentclip=true, clipammo=true, magazineammo=true, roundsinmagazine=true },
+        reserve = { reserve=true, reserveammo=true, totalreserve=true, backupammo=true, ireserve=true, reservecount=true, spareammo=true },
+        clipSize = { clipsize=true, magazinesize=true, maxclip=true, maxammo=true, magazinecapacity=true, ammocapacity=true, capacity=true },
+        duck = { duck=true, duckamount=true, crouchamount=true },
+        team = { team=true, teamname=true, teamid=true },
+        visualsOff = { visualsoff=true, espdisabled=true, hideesp=true },
+        dead = { dead=true, isdead=true, idead=true, deadstate=true, eliminated=true },
+        alive = { alive=true, isalive=true },
+        icon = { weaponicon=true, icon=true, iconid=true, weaponiconid=true },
+    }
+
+    local function applyModelField(state, rawName, value)
+        if value == nil then return end
+        local key = string.lower(tostring(rawName)):gsub("[%s_%-]", "")
+        for field, aliases in pairs(GameModelFieldAliases) do
+            if aliases[key] then
+                if field == "weaponId" and type(value) == "table" then
+                    state.weaponInfo = value
+                    state.weaponName = value.name or value.Name or value.displayName or value.DisplayName
+                    state.weaponKey = value.id or value.Id or value.key or value.Key
+                elseif field == "weaponId" and tonumber(value) == nil then
+                    state.weaponName = tostring(value)
+                elseif field == "weaponKey" then
+                    state.weaponKey = tostring(value)
+                elseif field == "weaponInfo" and type(value) == "table" then
+                    state.weaponInfo = value
+                elseif field == "health" or field == "armor" or field == "flags"
+                    or field == "weaponId" or field == "clip" or field == "reserve"
+                    or field == "clipSize" or field == "duck" then
+                    local numeric = tonumber(value)
+                    if numeric ~= nil then state[field] = numeric end
+                elseif field == "visualsOff" or field == "dead" or field == "alive" then
+                    state[field] = value == true or value == 1
+                else
+                    state[field] = value
+                end
+                return
+            end
         end
-        bottom=bottom+17
     end
-    local hasAmmo=preview or (type(data.Ammo)=="number" and type(data.MaxAmmo)=="number" and data.MaxAmmo>0)
-    local ammo=hasAmmo and math.clamp((data.Ammo or 18)/math.max(data.MaxAmmo or 30,1),0,1) or 0
-    if f.esp_ammo_bar and hasAmmo then
-        local bar=ui("Frame",parent,{Position=UDim2.fromOffset(0,bottom),Size=UDim2.fromOffset(W,3),
-            BackgroundColor3=Color3.fromRGB(20,20,20),ZIndex=3})
-        local fill=ui("Frame",bar,{Size=UDim2.new(ammo,0,1,0),
-            BackgroundColor3=Color3.fromRGB(80,170,255),ZIndex=4})
-        if f.esp_ammo_bar_type=="gradient" then
-            fill.BackgroundColor3=Color3.new(1,1,1)
-            ui("UIGradient",fill,{Color=ColorSequence.new(Color3.fromRGB(40,110,220),Color3.fromRGB(110,210,255))})
-        elseif f.esp_ammo_bar_type=="dynamic" then fill.BackgroundColor3=Color3.fromRGB(255*(1-ammo),155+100*ammo,80) end
-        bottom=bottom+5
-    end
-    if f.esp_ammo_text and hasAmmo then smallText(parent,tostring(math.floor(data.Ammo or 18)),W-28,bottom,28,Enum.TextXAlignment.Right);bottom=bottom+10 end
-    if f.esp_health_bar then
-        local hp=math.clamp((data.Health or 75)/math.max(data.MaxHealth or 100,1),0,1)
-        local bg=ui("Frame",parent,{Position=UDim2.fromOffset(-6,0),Size=UDim2.fromOffset(3,H),
-            BackgroundColor3=Color3.fromRGB(15,15,15),ZIndex=3})
-        local bar=ui("Frame",bg,{Position=UDim2.new(0,0,1-hp,0),Size=UDim2.new(1,0,hp,0),
-            BackgroundColor3=f.esp_health_bar_type=="static" and Color3.fromRGB(65,220,80)
-                or Color3.fromRGB(255*(1-hp),255*hp,35),ZIndex=4})
-        if f.esp_health_bar_type=="gradient" then
-            bar.BackgroundColor3=Color3.new(1,1,1)
-            ui("UIGradient",bar,{Color=ColorSequence.new(Color3.fromRGB(240,65,55),Color3.fromRGB(65,220,80)),Rotation=90})
+
+    local function readModelPlayerState(model, body, partContainer)
+        local state = {}
+        local function readAttributes(container)
+            if not container or typeof(container) ~= "Instance" then return end
+            local ok, attributes = pcall(function() return container:GetAttributes() end)
+            if ok and type(attributes) == "table" then
+                for name, value in pairs(attributes) do
+                    applyModelField(state, name, value)
+                end
+            end
         end
-        if f.esp_health_text then smallText(parent,math.floor(data.Health or 75),-30,math.max(0,H*(1-hp)-5),22,Enum.TextXAlignment.Right) end
-    elseif f.esp_health_text then smallText(parent,math.floor(data.Health or 75),-25,0,22,Enum.TextXAlignment.Right) end
-end
-local function newEspBox(parent,position,size,data,preview)
-    local holder=ui("Frame",parent,{Position=UDim2.fromOffset(position.X,position.Y),
-        Size=UDim2.fromOffset(size.X,size.Y),BackgroundTransparency=1,ZIndex=2})
-    paintEsp(holder,size,data,preview)
-    return holder
-end
-local espOverlay=ui("ScreenGui",window.Gui.Parent,{Name="ClarityESP",ResetOnSpawn=false,
-    IgnoreGuiInset=true,DisplayOrder=window.Gui.DisplayOrder-1,ZIndexBehavior=Enum.ZIndexBehavior.Global})
-local previewRow=previewSection:_row(260)
-local previewCanvas=ui("Frame",previewRow,{Size=UDim2.fromOffset(200,250),
-    BackgroundColor3=Color3.fromRGB(18,18,18),ZIndex=3})
-local function refreshPreview()
-    if not previewCanvas.Parent then return end
-    previewCanvas:ClearAllChildren()
-    local width=previewCanvas.AbsoluteSize.X
-    if width<1 then width=200 end
-    local W,H=math.min(window.Flags.esp_box_sizing=="static" and 72 or 85,width*.34),155
-    newEspBox(previewCanvas,Vector2.new(math.floor((width-W)/2),36),Vector2.new(W,H),
-        {Name="Preview",Weapon="weapon",Ammo=18,MaxAmmo=30,Health=75,MaxHealth=100},true)
-end
-previewSection.Window._layouts[#previewSection.Window._layouts+1]=function()
-    previewCanvas.Size=UDim2.fromOffset(math.max(170,previewSection:Width()-4),250)
-    refreshPreview()
-end
-previewCanvas.Size=UDim2.fromOffset(math.max(170,previewSection:Width()-4),250)
-local espTimer=0
-local espConnection=EspRun.RenderStepped:Connect(function(dt)
-    espTimer=espTimer+dt
-    if espTimer<1/20 then return end
-    espTimer=0
-    refreshPreview()
-    espOverlay:ClearAllChildren()
-    if not window.Flags.esp_enabled then return end
-    local camera=workspace.CurrentCamera
-    if not camera then return end
-    for _,player in ipairs(EspPlayers:GetPlayers()) do
-        if player~=EspPlayers.LocalPlayer then
-            local character=player.Character
-            local humanoid=character and character:FindFirstChildOfClass("Humanoid")
-            if humanoid and humanoid.Health>0 then
-                local ok,cf,extent=pcall(function() return character:GetBoundingBox() end)
-                if ok then
-                    local minX,minY,maxX,maxY=math.huge,math.huge,-math.huge,-math.huge
-                    local visible=false
-                    local sx,sy,sz=extent.X/2,extent.Y/2,extent.Z/2
-                    for _,x in ipairs({-sx,sx}) do for _,y in ipairs({-sy,sy}) do for _,z in ipairs({-sz,sz}) do
-                        local p,on=camera:WorldToViewportPoint((cf*CFrame.new(x,y,z)).Position)
-                        if p.Z>0 then minX=math.min(minX,p.X);minY=math.min(minY,p.Y)
-                            maxX=math.max(maxX,p.X);maxY=math.max(maxY,p.Y);visible=visible or on end
-                    end end end
-                    if visible and maxX>minX and maxY>minY then
-                        local bw,bh=maxX-minX,maxY-minY
-                        if window.Flags.esp_box_sizing=="static" then
-                            local cx,cy=(minX+maxX)/2,(minY+maxY)/2
-                            bw,bh=80,160;minX,minY=cx-40,cy-80
-                        end
-                        local tool=character:FindFirstChildOfClass("Tool")
-                        local ammo=tool and (tool:GetAttribute("Ammo") or tool:FindFirstChild("Ammo"))
-                        if typeof(ammo)=="Instance" then ammo=ammo.Value end
-                        local maxAmmo=tool and (tool:GetAttribute("MaxAmmo") or tool:FindFirstChild("MaxAmmo"))
-                        if typeof(maxAmmo)=="Instance" then maxAmmo=maxAmmo.Value end
-                        local joints={}
-                        local names={head="Head",neck="UpperTorso",hip="LowerTorso",
-                            ls="LeftUpperArm",rs="RightUpperArm",le="LeftLowerArm",re="RightLowerArm",
-                            lh="LeftHand",rh="RightHand",lk="LeftUpperLeg",rk="RightUpperLeg",
-                            lf="LeftFoot",rf="RightFoot"}
-                        for key,partName in pairs(names) do
-                            local part=character:FindFirstChild(partName)
-                            if part then
-                                local p=camera:WorldToViewportPoint(part.Position)
-                                if p.Z>0 then joints[key]={p.X-minX,p.Y-minY} end
-                            end
-                        end
-                        local r6={ls="Left Arm",rs="Right Arm",le="Left Arm",re="Right Arm",
-                            lh="Left Arm",rh="Right Arm",lk="Left Leg",rk="Right Leg",
-                            lf="Left Leg",rf="Right Leg"}
-                        for key,partName in pairs(r6) do
-                            if not joints[key] then
-                                local part=character:FindFirstChild(partName)
-                                if part then
-                                    local p=camera:WorldToViewportPoint(part.Position)
-                                    if p.Z>0 then joints[key]={p.X-minX,p.Y-minY} end
-                                end
-                            end
-                        end
-                        if not joints.neck then
-                            local torso=character:FindFirstChild("Torso")
-                            if torso then
-                                local p=camera:WorldToViewportPoint(torso.Position)
-                                joints.neck={p.X-minX,p.Y-minY};joints.hip=joints.neck
-                            end
-                        end
-                        newEspBox(espOverlay,Vector2.new(minX,minY),Vector2.new(bw,bh),{
-                            Name=player.DisplayName or player.Name,Weapon=tool and tool.Name or "",
-                            Icon=tool and tool.TextureId or "",Ammo=tonumber(ammo),MaxAmmo=tonumber(maxAmmo),
-                            Health=humanoid.Health,MaxHealth=humanoid.MaxHealth,Joints=joints},false)
+        readAttributes(model)
+        readAttributes(body)
+        if partContainer ~= body then readAttributes(partContainer) end
+
+        if model and typeof(model) == "Instance" then
+            local ok, descendants = pcall(function() return model:GetDescendants() end)
+            if ok and type(descendants) == "table" then
+                for _, object in ipairs(descendants) do
+                    if object and object:IsA("ValueBase") then
+                        local valueOK, value = pcall(function() return object.Value end)
+                        if valueOK then applyModelField(state, object.Name, value) end
                     end
                 end
             end
         end
+        return state
     end
-end)
-window.Gui.Destroying:Connect(function()
-    espConnection:Disconnect();espOverlay:Destroy()
-end)
+
+    readProxyDeathState = function(proxy, humanoid)
+        local state = proxy and proxy.State
+        if type(state) == "table" then
+            if state.dead ~= nil then return state.dead == true, true end
+            if state.alive ~= nil then return state.alive ~= true, true end
+            local health = tonumber(state.health)
+            if health ~= nil then return health <= 0, true end
+        end
+        if humanoid then
+            local ok, health = pcall(function() return tonumber(humanoid.Health) end)
+            if ok and health ~= nil then return health <= 0, true end
+        end
+        return false, false
+    end
+
+    local function readCategoryToggle(category, flag, defaultValue)
+        local groups = Library and Library.Flags
+        local group = type(groups) == "table" and groups[category]
+        local control = type(group) == "table" and group[flag]
+        if not control then return defaultValue end
+        local ok, value = pcall(function() return control.Value end)
+        if ok and value ~= nil then return value == true end
+        return defaultValue
+    end
+
+    local function getEspCategory(proxy)
+        return esp_table.get_team(proxy) and "Team" or "Enemy"
+    end
+
+    local function ensureWeaponCatalog()
+        if GameESPBridge.Initialized then return true end
+        local replicated = game:GetService("ReplicatedStorage")
+        local gameFolder = replicated:FindFirstChild("Game")
+        local weaponsModule = gameFolder and gameFolder:FindFirstChild("Weapons")
+        if not weaponsModule then return false end
+        local ok, weapons = pcall(require, weaponsModule)
+        if not ok or type(weapons) ~= "table" then return false end
+        GameESPBridge.Weapons = weapons
+        GameESPBridge.Initialized = true
+        return true
+    end
+
+    -- Load the game's local Roster and optional PlayerList metadata helper.
+    -- Snap/Roster feeds are read continuously; Server Check only selects position.
+    local function ensureLocalPlayerMetadata()
+        local replicated = game:GetService("ReplicatedStorage")
+        local gameFolder = replicated:FindFirstChild("Game")
+        if not GameESPBridge.SkeetUI then
+            local skeetModule = replicated:FindFirstChild("SkeetUI")
+            if skeetModule then
+                local ok, result = pcall(require, skeetModule)
+                if ok and type(result) == "table" then GameESPBridge.SkeetUI = result end
+            end
+        end
+        if not GameESPBridge.PlayerList then
+            local listModule = gameFolder and gameFolder:FindFirstChild("PlayerList")
+            if listModule then
+                local ok, result = pcall(require, listModule)
+                if ok and type(result) == "table" and type(result.Get) == "function" then
+                    GameESPBridge.PlayerList = result
+                end
+            end
+        end
+        if type(GameESPBridge.Roster) ~= "table" and GameESPBridge.SkeetUI
+            and type(GameESPBridge.SkeetUI.Roster) == "table" then
+            GameESPBridge.Roster = GameESPBridge.SkeetUI.Roster
+        end
+        return GameESPBridge.PlayerList ~= nil or GameESPBridge.Roster ~= nil
+    end
+
+    local function disconnectGameDataPipeline()
+        if GameESPBridge.SnapConnection then
+            pcall(function() GameESPBridge.SnapConnection:Disconnect() end)
+        end
+        if GameESPBridge.RosterConnection then
+            pcall(function() GameESPBridge.RosterConnection:Disconnect() end)
+        end
+        GameESPBridge.SnapConnection = nil
+        GameESPBridge.RosterConnection = nil
+        GameESPBridge.GameDataPipelineActive = false
+        table.clear(GameESPBridge.Snapshots)
+        GameESPBridge.Roster = nil
+    end
+
+    local function updateGameDataPipeline()
+        -- Game data is continuously read, regardless of the Server Check toggle.
+        if GameESPBridge.GameDataPipelineActive then return true end
+
+        local replicated = game:GetService("ReplicatedStorage")
+        local gameFolder = replicated:FindFirstChild("Game")
+        local netModule = gameFolder and gameFolder:FindFirstChild("Net")
+        local skeetModule = replicated:FindFirstChild("SkeetUI")
+        local playerListModule = gameFolder and gameFolder:FindFirstChild("PlayerList")
+        if not (netModule and skeetModule) then
+            return false
+        end
+
+        local netOK, net = pcall(require, netModule)
+        local uiOK, skeetUI = pcall(require, skeetModule)
+        local listOK, playerList = false, nil
+        if playerListModule then
+            listOK, playerList = pcall(require, playerListModule)
+        end
+        if not netOK or type(net) ~= "table" or type(net.UnpackSnap) ~= "function"
+            or type(net.Remotes) ~= "function" then
+            return false
+        end
+        if not uiOK or type(skeetUI) ~= "table" then
+            return false
+        end
+        if not listOK or type(playerList) ~= "table" or type(playerList.Get) ~= "function" then
+            playerList = nil -- Optional metadata only; does not gate Snap/Roster decoding.
+        end
+
+        local remotesOK, remotes = pcall(net.Remotes)
+        if not remotesOK or type(remotes) ~= "table" then return false end
+        local snapRemote = remotes.Snap
+        local rosterRemote = remotes.Roster
+        if not (snapRemote and snapRemote.OnClientEvent) then return false end
+
+        GameESPBridge.Net = net
+        GameESPBridge.SkeetUI = skeetUI
+        GameESPBridge.PlayerList = playerList
+        GameESPBridge.Roster = type(skeetUI.Roster) == "table" and skeetUI.Roster or nil
+
+        GameESPBridge.SnapConnection = TrackConnection(snapRemote.OnClientEvent:Connect(function(packet)
+            local decodeOK, decoded = pcall(net.UnpackSnap, packet)
+            if not decodeOK or type(decoded) ~= "table" or type(decoded.others) ~= "table" then return end
+            for _, state in pairs(decoded.others) do
+                local slot = tonumber(state and state.slot)
+                if slot then
+                    local serverOrigin = state and state.origin
+                    if typeof(serverOrigin) == "CFrame" then
+                        serverOrigin = serverOrigin.Position
+                    end
+                    if typeof(serverOrigin) ~= "Vector3" then
+                        serverOrigin = nil
+                    end
+                    GameESPBridge.Snapshots[slot] = {
+                        source = "Game.Net.UnpackSnap",
+                        receivedAt = os.clock(),
+                        tick = tonumber(decoded.tick),
+                        slot = slot,
+                        origin = serverOrigin,
+                        flags = tonumber(state.flags),
+                        health = tonumber(state.health),
+                        armor = tonumber(state.armor),
+                        weaponId = tonumber(state.weaponId),
+                        clip = tonumber(state.clip),
+                        reserve = tonumber(state.reserve),
+                        duck = tonumber(state.duckAmount) or 0,
+                    }
+                end
+            end
+        end))
+
+        if rosterRemote and rosterRemote.OnClientEvent then
+            GameESPBridge.RosterConnection = TrackConnection(rosterRemote.OnClientEvent:Connect(function(incomingRoster)
+                if type(incomingRoster) ~= "table" then return end
+                local normalized = {}
+                for rawSlot, record in pairs(incomingRoster) do
+                    local slot = tonumber(rawSlot)
+                    if slot and type(record) == "table" then normalized[slot] = record end
+                end
+                for slot in pairs(GameESPBridge.Snapshots) do
+                    if normalized[slot] == nil then GameESPBridge.Snapshots[slot] = nil end
+                end
+                GameESPBridge.Roster = normalized
+            end))
+        end
+
+        GameESPBridge.GameDataPipelineActive = true
+        return true
+    end
+
+    local function findPlayerObjectByName(name)
+        local direct = esp_plrs:FindFirstChild(name)
+        if direct and direct:IsA("Player") then return direct end
+        for _, player in ipairs(esp_plrs:GetPlayers()) do
+            if player.Name == name then return player end
+        end
+        return nil
+    end
+
+    local function findServerRecord(name, model)
+        local modelSlot
+        pcall(function()
+            modelSlot = tonumber(model:GetAttribute("Slot")) or tonumber(model:GetAttribute("PlayerSlot"))
+        end)
+        local roster = GameESPBridge.Roster
+        if type(roster) == "table" then
+            if modelSlot then
+                local direct = roster[modelSlot] or roster[tostring(modelSlot)]
+                if type(direct) == "table" then
+                    local directName = tostring(direct.name or direct.Name or direct.username or direct.Username or "")
+                    if directName == "" or directName == name then return modelSlot, direct end
+                end
+            end
+            for rawSlot, record in pairs(roster) do
+                if type(record) == "table" then
+                    local recordName = tostring(record.name or record.Name or record.username or record.Username or "")
+                    if recordName == name then
+                        return tonumber(rawSlot) or tonumber(record.slot) or tonumber(record.Slot) or modelSlot, record
+                    end
+                end
+            end
+        end
+        return modelSlot, nil
+    end
+
+    -- Resolve a comparable body root from either the live game rig or the Roblox Character.
+    local function findComparableRigRoot(model)
+        if not model then return nil end
+        for _, partName in ipairs({
+            "HumanoidRootPart", "LowerTorso", "UpperTorso", "Torso",
+            "RootPart", "Root", "Head"
+        }) do
+            local part
+            pcall(function() part = model:FindFirstChild(partName, true) end)
+            if part and part:IsA("BasePart") then return part end
+        end
+        local primary
+        pcall(function()
+            if model:IsA("Model") then primary = model.PrimaryPart end
+        end)
+        if primary and primary:IsA("BasePart") then return primary end
+        local firstPart
+        pcall(function() firstPart = model:FindFirstChildWhichIsA("BasePart", true) end)
+        return firstPart
+    end
+
+    -- Some places keep a separate rendered rig in Workspace.Players rather than
+    -- assigning that model as Player.Character. In that case names/attributes may
+    -- be absent, but the local rendered rig tracks the Roblox Character's body pose.
+    local function matchesLocalCharacterPose(model)
+        local localPlayer = esp_lplr
+        local localCharacter
+        pcall(function() localCharacter = localPlayer and localPlayer.Character end)
+        if not model or not localCharacter then return false end
+        if model == localCharacter then return true end
+        local relatedOK, related = pcall(function()
+            return model:IsDescendantOf(localCharacter) or localCharacter:IsDescendantOf(model)
+        end)
+        if relatedOK and related then return true end
+
+        local modelRoot = findComparableRigRoot(model)
+        local characterRoot = findComparableRigRoot(localCharacter)
+        if not modelRoot or not characterRoot then return false end
+
+        local distance
+        local facingDot
+        local poseOK = pcall(function()
+            distance = (modelRoot.Position - characterRoot.Position).Magnitude
+            facingDot = modelRoot.CFrame.LookVector:Dot(characterRoot.CFrame.LookVector)
+        end)
+        if not poseOK or type(distance) ~= "number" then return false end
+
+        -- Exact/same-tick clone match: strongest signal, even if part names differ.
+        if distance <= 0.18 and (facingDot == nil or facingDot >= 0.55) then
+            return true
+        end
+
+        -- For slightly interpolated replicas, require multiple body parts to track
+        -- the same pose. This avoids excluding an enemy merely standing nearby.
+        local matchingParts = 0
+        for _, partName in ipairs({ "Head", "UpperTorso", "LowerTorso", "Torso", "HumanoidRootPart" }) do
+            local localPart, targetPart
+            pcall(function()
+                localPart = localCharacter:FindFirstChild(partName, true)
+                targetPart = model:FindFirstChild(partName, true)
+            end)
+            if localPart and targetPart and localPart:IsA("BasePart") and targetPart:IsA("BasePart") then
+                local samePose = false
+                pcall(function()
+                    samePose = (localPart.Position - targetPart.Position).Magnitude <= 1.1
+                end)
+                if samePose then matchingParts += 1 end
+            end
+        end
+        return distance <= 1.1 and matchingParts >= 2
+            and (facingDot == nil or facingDot >= 0.55)
+    end
+
+    -- This place's own GameClient creates synthetic rigs under workspace.Players.
+    -- Remote rigs use the roster username as Model.Name, but the local rendered
+    -- body is explicitly named "Local"; the optional local decoy is "LocalFake".
+    -- This is the authoritative discriminator for this place. Do not use pose
+    -- proximity for models in this folder: an enemy can stand beside the local rig.
+    local function isGameClientLocalRig(model)
+        if not model or typeof(model) ~= "Instance" then return false end
+
+        local playersFolder = esp_workspace:FindFirstChild("Players")
+        if not playersFolder or model.Parent ~= playersFolder then return false end
+
+        local rigName = tostring(model.Name or "")
+        if rigName ~= "Local" and rigName ~= "LocalFake" then
+            -- Every other direct child of this folder is a roster-backed remote rig.
+            return false
+        end
+
+        -- Avoid excluding a real remote player if their Roblox username happens
+        -- to match one of the game's internal local-rig labels.
+        local matchingPlayer = findPlayerObjectByName(rigName)
+        return matchingPlayer == nil or matchingPlayer == esp_lplr
+    end
+
+    -- Identify the local user's rig. This place's Workspace.Players convention
+    -- is checked first; generic Player/Character/UserId/Slot identity is retained
+    -- for ordinary Roblox character models outside that synthetic-rig folder.
+    local function isLocalGamePlayerRig(model, name, modelSlot, localSlot)
+        local localPlayer = esp_lplr
+        if not localPlayer or not model then return false end
+
+        local playersFolder = esp_workspace:FindFirstChild("Players")
+        if playersFolder and model.Parent == playersFolder then
+            return isGameClientLocalRig(model)
+        end
+
+        local localName = tostring(localPlayer.Name or "")
+        local localDisplayName = tostring(localPlayer.DisplayName or "")
+        local localUserId = tonumber(localPlayer.UserId)
+        local localNames = {}
+        if localName ~= "" then localNames[string.lower(localName)] = true end
+        if localDisplayName ~= "" then localNames[string.lower(localDisplayName)] = true end
+
+        local candidateNames = { tostring(name or ""), tostring(model.Name or "") }
+        for _, candidate in ipairs(candidateNames) do
+            local lowered = string.lower(candidate)
+            if lowered ~= "" and (localNames[lowered]
+                or (localUserId and candidate == tostring(localUserId))) then
+                return true
+            end
+            if candidate ~= "" then
+                local playerObject = findPlayerObjectByName(candidate)
+                if playerObject == localPlayer then return true end
+            end
+        end
+
+        local character
+        pcall(function() character = localPlayer.Character end)
+        if character then
+            if model == character then return true end
+            local relatedOK, related = pcall(function()
+                return model:IsDescendantOf(character) or character:IsDescendantOf(model)
+            end)
+            if relatedOK and related then return true end
+        end
+        local characterPlayerOK, characterPlayer = pcall(function()
+            return esp_plrs:GetPlayerFromCharacter(model)
+        end)
+        if characterPlayerOK and characterPlayer == localPlayer then return true end
+
+        -- Search identity attributes and ValueBases on the outer rig and its nested Body/Proxy parts.
+        if localUserId then
+            local userIdKeys = {
+                userid = true, playeruserid = true, owneruserid = true,
+                iuserid = true, creatoruserid = true, accountuserid = true,
+            }
+            local nameKeys = {
+                username = true, playername = true, ownername = true,
+                accountname = true, displayname = true, playerdisplayname = true,
+            }
+            local containers = { model }
+            local descendantsOK, descendants = pcall(function() return model:GetDescendants() end)
+            if descendantsOK and type(descendants) == "table" then
+                for _, object in ipairs(descendants) do
+                    containers[#containers + 1] = object
+                end
+            end
+            for _, container in ipairs(containers) do
+                if container and typeof(container) == "Instance" then
+                    local attributesOK, attributes = pcall(function() return container:GetAttributes() end)
+                    if attributesOK and type(attributes) == "table" then
+                        for attributeName, attributeValue in pairs(attributes) do
+                            local key = string.lower(tostring(attributeName)):gsub("[%s_%-]", "")
+                            if userIdKeys[key] and tonumber(attributeValue) == localUserId then
+                                return true
+                            elseif nameKeys[key] and localNames[string.lower(tostring(attributeValue))] then
+                                return true
+                            end
+                        end
+                    end
+                    if container:IsA("ObjectValue") then
+                        local value
+                        pcall(function() value = container.Value end)
+                        if value == localPlayer or (character and value == character) then return true end
+                    elseif container:IsA("ValueBase") then
+                        local key = string.lower(tostring(container.Name)):gsub("[%s_%-]", "")
+                        local value
+                        pcall(function() value = container.Value end)
+                        if userIdKeys[key] and tonumber(value) == localUserId then
+                            return true
+                        elseif nameKeys[key] and localNames[string.lower(tostring(value))] then
+                            return true
+                        end
+                    end
+                end
+            end
+        end
+
+        local resolvedSlot, rosterRecord = findServerRecord(tostring(name or model.Name or ""), model)
+        resolvedSlot = resolvedSlot or modelSlot
+        if localSlot and resolvedSlot and tonumber(resolvedSlot) == tonumber(localSlot) then
+            return true
+        end
+
+        if type(rosterRecord) == "table" and localUserId then
+            local rosterUserId = tonumber(rosterRecord.userId or rosterRecord.UserId
+                or rosterRecord.userid or rosterRecord.UserID or rosterRecord.playerUserId
+                or rosterRecord.ownerUserId or rosterRecord.PlayerUserId)
+            if rosterUserId and rosterUserId == localUserId then return true end
+        end
+        if type(rosterRecord) == "table" then
+            local rosterName = tostring(rosterRecord.name or rosterRecord.Name
+                or rosterRecord.username or rosterRecord.Username or "")
+            local rosterDisplayName = tostring(rosterRecord.displayName or rosterRecord.DisplayName or "")
+            if localNames[string.lower(rosterName)]
+                or (rosterDisplayName ~= "" and localNames[string.lower(rosterDisplayName)]) then
+                return true
+            end
+        end
+
+        return matchesLocalCharacterPose(model)
+    end
+
+    -- Shared guard for model ESP, arrows and NPC fallback. Called again at render
+    -- time because the game's roster/attributes may arrive after the first scan.
+    esp_table.is_local_player_proxy = function(proxy)
+        if not proxy then return false end
+        if proxy.CSSNative then
+            return proxy.Owner == esp_lplr or proxy.Character == esp_lplr.Character
+        end
+        if proxy == esp_lplr then return true end
+        local model = proxy.Model or proxy.Character or proxy
+        if not model or typeof(model) ~= "Instance" then return false end
+        local proxyName = tostring(proxy.Name or model.Name or "")
+        local proxySlot = tonumber(proxy.Slot)
+        return isLocalGamePlayerRig(model, proxyName, proxySlot, GameESPBridge.LocalSlot) == true
+    end
+
+    local function mergeMissingState(primary, fallback)
+        if type(primary) ~= "table" then primary = {} end
+        if type(fallback) == "table" then
+            for key, value in pairs(fallback) do
+                if primary[key] == nil and key ~= "origin" then
+                    primary[key] = value
+                end
+            end
+        end
+        return primary
+    end
+
+    local function normalizeLocalMetadata(raw)
+        local normalized = {}
+        if type(raw) ~= "table" then return normalized end
+        for key, value in pairs(raw) do
+            applyModelField(normalized, key, value)
+        end
+        for _, nestedName in ipairs({ "state", "State", "data", "Data", "playerState", "PlayerState" }) do
+            local nested = raw[nestedName]
+            if type(nested) == "table" then
+                for key, value in pairs(nested) do
+                    applyModelField(normalized, key, value)
+                end
+            end
+        end
+        return normalized
+    end
+
+    local function readLocalPlayerMetadata(slot, rosterRecord)
+        local localState = normalizeLocalMetadata(rosterRecord)
+        local playerList = GameESPBridge.PlayerList
+        if slot and playerList and type(playerList.Get) == "function" then
+            local ok, playerState = pcall(playerList.Get, slot, rosterRecord)
+            if ok and type(playerState) == "table" then
+                localState = mergeMissingState(localState, normalizeLocalMetadata(playerState))
+            end
+        end
+        return localState
+    end
+
+    local function getRosterTeam(record)
+        if type(record) ~= "table" then return nil end
+        return normalizeEspTeamValue(record.team or record.Team or record.teamName
+            or record.TeamName or record.teamId or record.TeamId or record.faction)
+    end
+
+    -- CSS Zombie Survival uses native Characters and ZombieBots, not Game.Rig.
+    local function refreshCSSPlayers()
+        local present = {}
+        local function visit(model, owner)
+            if not model or model == esp_lplr.Character or owner == esp_lplr
+                or not model:IsDescendantOf(esp_workspace)
+                or model:GetAttribute("SourceNativeCorpse") == true then return end
+            local humanoid = model:FindFirstChildOfClass("Humanoid")
+            if not humanoid then return end
+            present[model] = true
+            local proxy = GameESPBridge.Proxies[model]
+            if not proxy then
+                proxy = makeGamePlayerProxy(model)
+                proxy.CSSNative = true
+                GameESPBridge.Proxies[model] = proxy
+            end
+            proxy.Owner = owner
+            proxy.Name = owner and owner.Name or model.Name
+            proxy.DisplayName = owner and owner.DisplayName or model.Name
+            proxy.UserId = owner and owner.UserId or 0
+            proxy.Team = owner and owner.Team or nil
+            proxy.TeamColor = owner and owner.TeamColor or nil
+            proxy.Role = (owner and owner:GetAttribute("RoundRole"))
+                or model:GetAttribute("RoundRole") or (not owner and "Zombie" or nil)
+            proxy.Humanoid = humanoid
+            local parts = {}
+            -- Direct R15/R6 parts take priority over accessory/weapon descendants.
+            for _, part in ipairs(model:GetChildren()) do
+                if part:IsA("BasePart") then parts[part.Name] = part end
+            end
+            local skeleton = model:FindFirstChild("SourceNativeSkeleton")
+            if skeleton then
+                for _, part in ipairs(skeleton:GetDescendants()) do
+                    if part:IsA("BasePart") and not parts[part.Name] then parts[part.Name] = part end
+                end
+            end
+            proxy.RigData = {parts = parts, Model = model, Container = model}
+            setGameProxyCharacter(proxy, model)
+            proxy.State = {health = humanoid.Health, maxHealth = humanoid.MaxHealth,
+                dead = humanoid.Health <= 0, team = proxy.Role}
+            local tool = model:FindFirstChildOfClass("Tool")
+            proxy.WeaponInfo = nativeWeaponInfo(tool, model)
+            if tool then
+                proxy.State.weaponName = tool.Name
+                proxy.State.clip = tonumber(tool:GetAttribute("CurrentMag"))
+                proxy.State.reserve = tonumber(tool:GetAttribute("CurrentReserve"))
+                local toolState=readModelPlayerState(tool,tool,tool)
+                proxy.State=mergeMissingState(proxy.State,toolState)
+                proxy.State.clip=proxy.State.clip or tonumber(tool:GetAttribute("Ammo"))
+                proxy.State.clipSize=proxy.WeaponInfo and proxy.WeaponInfo.clipSize
+            end
+            local dead = humanoid.Health <= 0
+            proxy._DeathObserved = dead
+            proxy._DeathFadeAllowed = dead and readCategoryToggle(getEspCategory(proxy), "Esp Dead Fade", true)
+            if not dead and loaded_plrs[proxy] then loaded_plrs[proxy]:restoreAfterDeath() end
+            if not loaded_plrs[proxy] and os.clock() >= (proxy._CreateRetryAt or 0) then
+                local ok, err = pcall(create_esp, proxy)
+                if not ok then
+                    pcall(destroy_esp, proxy)
+                    proxy._CreateRetryAt = os.clock() + 1
+                    if proxy._LastCreateError ~= tostring(err) then
+                        proxy._LastCreateError = tostring(err)
+                        warn("[Vec2 CSS ESP] " .. tostring(err))
+                    end
+                end
+            end
+        end
+        for _, player in ipairs(esp_plrs:GetPlayers()) do visit(player.Character, player) end
+        local bots = esp_workspace:FindFirstChild("ZombieBots")
+        if bots then
+            for _, model in ipairs(bots:GetChildren()) do
+                if model:IsA("Model") then visit(model, esp_plrs:GetPlayerFromCharacter(model)) end
+            end
+        end
+        for model, proxy in pairs(GameESPBridge.Proxies) do
+            if not present[model] then
+                destroy_esp(proxy, proxy._DeathObserved and proxy._DeathFadeAllowed)
+                if proxy._CharacterAddedEvent then proxy._CharacterAddedEvent:Destroy() end
+                if proxy._CharacterRemovingEvent then proxy._CharacterRemovingEvent:Destroy() end
+                GameESPBridge.Proxies[model] = nil
+            end
+        end
+    end
+
+    local function refreshGameESPPlayers()
+        if game.PlaceId == 83440863421402 or game:GetService("ReplicatedStorage"):FindFirstChild("CSSPort") then
+            refreshCSSPlayers()
+            return
+        end
+        ensureWeaponCatalog()
+        ensureLocalPlayerMetadata()
+        local playersFolder = esp_workspace:FindFirstChild("Players")
+        if not playersFolder then refreshCSSPlayers(); return end
+
+        -- Always read the game's Snap/Roster feeds for health, team, weapon,
+        -- ammo and server origin. Server Check only selects the position source
+        -- used by the existing Vec2 renderer; it never gates game-data reads.
+        updateGameDataPipeline()
+        if GameESPBridge.SkeetUI and type(GameESPBridge.SkeetUI.Roster) == "table" then
+            GameESPBridge.Roster = GameESPBridge.SkeetUI.Roster
+        end
+
+        local localSlot
+        pcall(function()
+            localSlot = tonumber(esp_lplr:GetAttribute("Slot"))
+                or tonumber(esp_lplr:GetAttribute("PlayerSlot"))
+        end)
+        local roster = GameESPBridge.Roster
+        local localRoster = type(roster) == "table" and (
+            (localSlot and (roster[localSlot] or roster[tostring(localSlot)]))
+            or roster[esp_lplr.Name]
+        ) or nil
+
+        -- If Slot is not replicated onto the Player, recover it from the local
+        -- roster identity (username/display name/UserId) before filtering models.
+        if type(roster) == "table" and not localSlot then
+            local localUserId = tonumber(esp_lplr.UserId)
+            local localName = tostring(esp_lplr.Name or "")
+            local localDisplayName = tostring(esp_lplr.DisplayName or "")
+            for rawSlot, record in pairs(roster) do
+                if type(record) == "table" then
+                    local recordUserId = tonumber(record.userId or record.UserId
+                        or record.userid or record.UserID or record.playerUserId)
+                    local recordName = tostring(record.name or record.Name
+                        or record.username or record.Username or "")
+                    local recordDisplayName = tostring(record.displayName or record.DisplayName or "")
+                    if (localUserId and recordUserId == localUserId)
+                        or recordName == localName
+                        or (localDisplayName ~= "" and recordDisplayName == localDisplayName) then
+                        localSlot = tonumber(rawSlot) or tonumber(record.slot) or tonumber(record.Slot)
+                        localRoster = record
+                        break
+                    end
+                end
+            end
+        end
+        GameESPBridge.LocalSlot = localSlot
+        GameESPBridge.LocalRoster = localRoster
+        local localMetadata = readLocalPlayerMetadata(localSlot, localRoster)
+        local localRosterTeam = getRosterTeam(localRoster) or normalizeEspTeamValue(localMetadata.team)
+        if localRosterTeam then RuntimeSession.ESPTeam = localRosterTeam end
+        local present = {}
+
+        for _, rigModel in ipairs(playersFolder:GetChildren()) do
+            if rigModel and (rigModel:IsA("Model") or rigModel:IsA("Folder")) then
+                local name = tostring(rigModel.Name or "")
+                -- Resolved copies have their own hitbox renderer.
+                if string.sub(name, -11) == " (resolved)" then continue end
+                local modelSlot
+                pcall(function()
+                    modelSlot = tonumber(rigModel:GetAttribute("Slot"))
+                        or tonumber(rigModel:GetAttribute("PlayerSlot"))
+                end)
+                local earlyBody = rigModel:FindFirstChild("Body")
+                local earlyProxy = rigModel:FindFirstChild("Proxy")
+                local hasRigParts = false
+                if earlyBody or earlyProxy then
+                    hasRigParts = true
+                else
+                    local partOK, firstPart = pcall(function() return rigModel:FindFirstChildWhichIsA("BasePart", true) end)
+                    hasRigParts = partOK and firstPart ~= nil
+                end
+                local isLocalRig = isLocalGamePlayerRig(rigModel, name, modelSlot, localSlot)
+                if isLocalRig then
+                    local staleProxy = GameESPBridge.Proxies[rigModel]
+                    if staleProxy then
+                        destroy_esp(staleProxy)
+                        if staleProxy._CharacterAddedEvent then pcall(function() staleProxy._CharacterAddedEvent:Destroy() end) end
+                        if staleProxy._CharacterRemovingEvent then pcall(function() staleProxy._CharacterRemovingEvent:Destroy() end) end
+                        GameESPBridge.Proxies[rigModel] = nil
+                    end
+                end
+                if name ~= "" and not isLocalRig and hasRigParts then
+                    local proxy = GameESPBridge.Proxies[rigModel]
+                    if not proxy then
+                        proxy = makeGamePlayerProxy(rigModel)
+                        GameESPBridge.Proxies[rigModel] = proxy
+                    end
+                    present[rigModel] = true
+
+                    proxy.Model = rigModel
+                    proxy.Name = name
+                    proxy.DisplayName = name
+                    local playerObject = findPlayerObjectByName(name)
+                    if playerObject then
+                        proxy.DisplayName = playerObject.DisplayName or name
+                        proxy.UserId = tonumber(playerObject.UserId) or 0
+                        proxy.Team = playerObject.Team
+                        proxy.TeamColor = playerObject.TeamColor
+                        if not modelSlot then
+                            pcall(function() modelSlot = tonumber(playerObject:GetAttribute("Slot")) end)
+                        end
+                        if typeof(proxy.Team) == "Instance" then
+                            pcall(function() proxy.Team = proxy.Team.Name end)
+                        end
+                    else
+                        pcall(function()
+                            proxy.UserId = tonumber(rigModel:GetAttribute("UserId")) or 0
+                            proxy.DisplayName = tostring(rigModel:GetAttribute("DisplayName") or name)
+                        end)
+                    end
+                    if type(proxy.Team) ~= "string" or proxy.Team == "" then
+                        pcall(function() proxy.Team = rigModel:GetAttribute("Team") end)
+                    end
+
+                    local slot, rosterRecord = findServerRecord(name, rigModel)
+                    slot = slot or modelSlot
+                    if slot then proxy.Slot = slot end
+                    proxy.Roster = rosterRecord
+                    local rosterTeam = getRosterTeam(rosterRecord)
+                    if type(rosterRecord) == "table" then
+                        local rosterUserId = tonumber(rosterRecord.userId or rosterRecord.UserId or rosterRecord.userid)
+                        if rosterUserId and rosterUserId > 0 then proxy.UserId = rosterUserId end
+                        local rosterDisplayName = rosterRecord.displayName or rosterRecord.DisplayName
+                        if type(rosterDisplayName) == "string" and rosterDisplayName ~= "" then
+                            proxy.DisplayName = rosterDisplayName
+                        end
+                    end
+                    if rosterTeam then proxy.Team = rosterTeam end
+
+                    local body = rigModel:FindFirstChild("Body")
+                    if body and not body:IsA("Model") then body = nil end
+                    local partContainer = rigModel:FindFirstChild("Proxy") or body or rigModel
+                    local function collectRigParts(container)
+                        local result = {}
+                        if container and container:IsA("BasePart") then
+                            result[container.Name] = container
+                        end
+                        if container then
+                            local partOK, descendants = pcall(function() return container:GetDescendants() end)
+                            if partOK and type(descendants) == "table" then
+                                for _, part in ipairs(descendants) do
+                                    if part:IsA("BasePart") then result[part.Name] = part end
+                                end
+                            end
+                        end
+                        return result
+                    end
+                    local parts = collectRigParts(partContainer)
+                    if next(parts) == nil and body and partContainer ~= body then
+                        partContainer = body
+                        parts = collectRigParts(partContainer)
+                    end
+                    proxy.RigData = { parts = parts, Model = rigModel, Container = partContainer }
+                    setGameProxyCharacter(proxy, rigModel)
+
+                    local modelState = readModelPlayerState(rigModel, body, partContainer)
+                    -- Roblox Player.Character can expose locally replicated attributes
+                    -- even when the rendered rig is a separate model in Workspace.Players.
+                    if playerObject and playerObject.Character then
+                        local playerCharacterState = readModelPlayerState(playerObject.Character,
+                            playerObject.Character:FindFirstChild("Body"),
+                            playerObject.Character:FindFirstChild("Proxy") or playerObject.Character)
+                        modelState = mergeMissingState(modelState, playerCharacterState)
+                    end
+                    local localMetadata = readLocalPlayerMetadata(slot, rosterRecord)
+                    proxy.State = mergeMissingState(modelState, localMetadata)
+
+                    -- Exact fields from this place's Game.Net.UnpackSnap:
+                    -- origin, duckAmount, flags, health, armor, weaponId, clip, reserve.
+                    -- State fields always enrich the proxy; Server Check only decides
+                    -- whether the saved server origin drives screen positioning.
+                    local snapshot = slot and GameESPBridge.Snapshots[slot] or nil
+                    if type(snapshot) == "table" then
+                        proxy.ServerOrigin = snapshot.origin
+                        proxy.ServerDuck = snapshot.duck
+                        if snapshot.health ~= nil then proxy.State.health = snapshot.health end
+                        if snapshot.armor ~= nil then proxy.State.armor = snapshot.armor end
+                        if snapshot.flags ~= nil then proxy.State.flags = snapshot.flags end
+                        if snapshot.weaponId ~= nil then proxy.State.weaponId = snapshot.weaponId end
+                        if snapshot.clip ~= nil then proxy.State.clip = snapshot.clip end
+                        if snapshot.reserve ~= nil then proxy.State.reserve = snapshot.reserve end
+                        if snapshot.duck ~= nil then proxy.State.duck = snapshot.duck end
+                        proxy._GameSnapshotTick = snapshot.tick
+                        proxy._GameSnapshotAt = snapshot.receivedAt
+                    end
+
+                    -- GameClient's Roster record is the authoritative T/CT value.
+                    if rosterTeam then
+                        proxy.Team = rosterTeam
+                        proxy.State.team = rosterTeam
+                    elseif proxy.State.team ~= nil and (type(proxy.Team) ~= "string" or proxy.Team == "") then
+                        proxy.Team = normalizeEspTeamValue(proxy.State.team)
+                    end
+
+                    local category = getEspCategory(proxy)
+
+                    local modelHumanoid
+                    pcall(function()
+                        modelHumanoid = rigModel:FindFirstChildOfClass("Humanoid")
+                            or (body and body:FindFirstChildWhichIsA("Humanoid", true))
+                    end)
+                    local deadNow, deathKnown = readProxyDeathState(proxy, modelHumanoid)
+                    if deadNow then
+                        proxy._DeathObserved = true
+                        proxy._DeathFadeAllowed = readCategoryToggle(category, "Esp Dead Fade", true)
+                    elseif deathKnown then
+                        proxy._DeathObserved = false
+                        proxy._DeathFadeAllowed = false
+                        local currentRecord = loaded_plrs[proxy]
+                        if currentRecord and type(currentRecord.restoreAfterDeath) == "function" then
+                            currentRecord:restoreAfterDeath()
+                        end
+                    end
+
+                    local weaponId = tonumber(proxy.State.weaponId)
+                    local weaponKey = proxy.State.weaponKey
+                    local weaponCatalog = GameESPBridge.Weapons
+                    local byId = weaponCatalog and (weaponCatalog.ById or weaponCatalog.byId)
+                    local weaponInfo = weaponId ~= nil and byId
+                        and (byId[weaponId] or byId[tostring(weaponId)]) or nil
+                    if not weaponInfo then
+                        weaponInfo = type(proxy.State.weaponInfo) == "table" and proxy.State.weaponInfo or nil
+                    end
+                    if not weaponInfo and byId and weaponKey then
+                        weaponInfo = byId[weaponKey] or byId[tostring(weaponKey)]
+                    end
+                    if type(weaponInfo) ~= "table" and type(proxy.State.weaponName) == "string" then
+                        weaponInfo = {
+                            name = proxy.State.weaponName,
+                            icon = type(proxy.State.icon) == "string" and proxy.State.icon or nil,
+                            clipSize = tonumber(proxy.State.clipSize) or 0,
+                        }
+                    end
+                    if type(weaponInfo) == "table" then
+                        -- Normalize common case variants without changing the source catalog.
+                        local iconValue = weaponInfo.icon or weaponInfo.Icon or weaponInfo.image or weaponInfo.Image
+                            or weaponInfo.iconId or weaponInfo.IconId
+                        if type(iconValue) == "number" then
+                            iconValue = "rbxassetid://" .. tostring(math.floor(iconValue))
+                        elseif type(iconValue) == "string" and iconValue:match("^%d+$") then
+                            iconValue = "rbxassetid://" .. iconValue
+                        end
+                        weaponInfo = {
+                            name = weaponInfo.name or weaponInfo.Name or weaponInfo.displayName or weaponInfo.DisplayName
+                                or weaponInfo.model or weaponInfo.Model or proxy.State.weaponName,
+                            icon = iconValue,
+                            clipSize = tonumber(weaponInfo.clipSize or weaponInfo.ClipSize
+                                or weaponInfo.magazineSize or weaponInfo.MagazineSize
+                                or weaponInfo.ammoCapacity or weaponInfo.AmmoCapacity or weaponInfo.capacity)
+                                or tonumber(proxy.State.clipSize) or 0,
+                        }
+                    end
+                    proxy.WeaponInfo = weaponInfo
+
+                    if not loaded_plrs[proxy] and os.clock() >= (proxy._CreateRetryAt or 0) then
+                        local createOK, createError = pcall(create_esp, proxy)
+                        if not createOK or not loaded_plrs[proxy] then
+                            pcall(destroy_esp, proxy)
+                            proxy._CreateRetryAt = os.clock() + 1
+                            local warning = "model ESP init failed: " .. tostring(createError or "renderer was not registered")
+                            if GameESPBridge.LastWarning ~= warning then
+                                GameESPBridge.LastWarning = warning
+                                pcall(warn, "[Vec2 RBLX ESP] " .. warning)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+
+        for model, proxy in pairs(GameESPBridge.Proxies) do
+            if not present[model] then
+                destroy_esp(proxy, proxy._DeathObserved == true and proxy._DeathFadeAllowed == true)
+                if proxy._CharacterAddedEvent then pcall(function() proxy._CharacterAddedEvent:Destroy() end) end
+                if proxy._CharacterRemovingEvent then pcall(function() proxy._CharacterRemovingEvent:Destroy() end) end
+                GameESPBridge.Proxies[model] = nil
+            end
+        end
+    end
+
+    esp_table.get_players = function()
+        return GameESPBridge.Proxies
+    end
+
+    esp_table.destroy_all = function()
+        for _, player in pairs(GameESPBridge.Proxies) do
+            destroy_esp(player)
+            if player._CharacterAddedEvent then pcall(function() player._CharacterAddedEvent:Destroy() end) end
+            if player._CharacterRemovingEvent then pcall(function() player._CharacterRemovingEvent:Destroy() end) end
+        end
+        table.clear(GameESPBridge.Proxies)
+        disconnectGameDataPipeline()
+        GameESPBridge.Initialized = false
+        GameESPBridge.Weapons = nil
+        GameESPBridge.Net = nil
+        GameESPBridge.PlayerList = nil
+        GameESPBridge.SkeetUI = nil
+        esp_table.__loaded = false
+        if esp_table.__bridge_connection then
+            pcall(function() esp_table.__bridge_connection:Disconnect() end)
+        end
+        esp_table.__bridge_connection = nil
+    end
+
+    esp_table.load = function()
+        if esp_table.__loaded then return end
+        esp_table.__loaded = true
+        pcall(refreshGameESPPlayers)
+        esp_table.__bridge_connection = TrackConnection(RunService.Heartbeat:Connect(function(deltaTime)
+            GameESPBridge.RefreshElapsed += deltaTime
+            -- Model membership changes infrequently; live position is read from
+            -- part.CFrame every RenderStepped inside the existing Vec2 renderer.
+            if GameESPBridge.RefreshElapsed < 0.08 then return end
+            GameESPBridge.RefreshElapsed = 0
+            local OK, ErrorMessage = pcall(refreshGameESPPlayers)
+            if not OK then
+                local message = tostring(ErrorMessage)
+                if GameESPBridge.LastWarning ~= message then
+                    GameESPBridge.LastWarning = message
+                    pcall(warn, "[Vec2 RBLX ESP] " .. message)
+                end
+            end
+        end))
+    end
+
+    esp_table.icaca = function()
+        for _, v in pairs(loaded_plrs) do
+            if type(v) == "table" and type(v.forceupdate) == "function" then
+                task.spawn(function()
+                    if type(v.forceupdate) == "function" then pcall(v.forceupdate, v) end
+                end)
+            end
+        end
+    end
+
+
+
+
+
+-- Translate Clarity controls into vec2's native profile without maintaining a
+-- separate preview renderer. Both surfaces read this exact same profile.
+local mapping={enabled='esp_enabled',name='esp_name',skeleton='esp_skeleton',weapon='esp_weapon',weapon_icon='esp_weapon_icon',ammo_bar='esp_ammo_bar',ammo_count='esp_ammo_text',box='esp_box',box_fill='esp_box_fill',box_glow='esp_box_glow',health_bar='esp_health_bar',health_text='esp_health_text'}
+local revision=''
+local function syncProfile()
+    local profile=esp_table.settings.enemy
+    local signature={}
+    for key,flag in pairs(mapping) do
+        profile[key]=window.Flags[flag]==true
+        table.insert(signature,tostring(profile[key]))
+    end
+    for key,flag in pairs({box_type='esp_box_type',box_sizing='esp_box_sizing',ammo_bar_type='esp_ammo_bar_type',health_bar_type='esp_health_bar_type'}) do
+        local value=tostring(window.Flags[flag] or '')
+        profile[key]=value:sub(1,1):upper()..value:sub(2)
+        table.insert(signature,profile[key])
+    end
+    local function color(flag,fallback)
+        local v=window.Flags[flag]
+        local c=type(v)=='table' and v.Color or fallback
+        local a=type(v)=='table' and (1-v.Alpha) or 0
+        table.insert(signature,tostring(c)..':'..tostring(a))
+        return c,a
+    end
+    for key,flag in pairs({name_color='esp_name_color',skeleton_color='esp_skeleton_color',weapon_color='esp_weapon_color',weapon_icon_color='esp_weapon_icon_color',ammo_count_color='esp_ammo_text_color',health_text_color='esp_health_text_color'}) do
+        local c,a=color(flag,Color3.new(1,1,1));profile[key]={c,a}
+    end
+    local box,boxAlpha=color('esp_box_color',Color3.new(1,1,1))
+    profile.box_color={box,box,boxAlpha};profile.box_outline_color={Color3.new(0,0,0),boxAlpha}
+    local fill,fillAlpha=color('esp_box_fill_color',box)
+    profile.box_fill_color={fill,fill,fillAlpha,fillAlpha}
+    local glow,glowAlpha=color('esp_box_glow_color',box)
+    profile.box_glow_color={glow,glow,glowAlpha,glowAlpha}
+    profile.box_glow_transparency=1-(1-glowAlpha)*(1-boxAlpha)
+    for _,entry in ipairs({{'ammo_color','esp_ammo'},{'health_bar_color','esp_health'}}) do
+        local palette={}
+        for i=1,3 do
+            local c,a=color(entry[2]..'_color'..i,Color3.new(1,1,1))
+            palette[i]=c;palette[i+3]=a
+        end
+        profile[entry[1]]=palette
+    end
+    profile.box_corner_length=tonumber(window.Flags.esp_corner_size) or 24
+    profile.health_text_mode='Inside'
+    table.insert(signature,tostring(profile.box_corner_length))
+    local nextRevision=table.concat(signature,'|')
+    if nextRevision~=revision then
+        revision=nextRevision
+        for _,record in pairs(loaded_plrs) do record:forceupdate() end
+    end
+end
+esp_table.settings.team=esp_table.settings.enemy
+local previewProxy={Preview=true,Name='preview',DisplayName='preview',UserId=0,State={health=75,maxHealth=100,clip=24,reserve=90,clipSize=30},WeaponInfo={name='weapon',clipSize=30}}
+local function updatePreviewProxy()
+    local model=modelPreview:GetModel()
+    previewProxy.Character=model
+    previewProxy.Model=model
+    previewProxy.Name=modelPreview.Name.Value~='' and modelPreview.Name.Value or game:GetService('Players').LocalPlayer.Name
+    if model then
+        local parts={}
+        for _,part in ipairs(model:GetDescendants()) do
+            if part:IsA('BasePart') and isBodyPart(part.Name) then parts[part.Name]=part end
+        end
+        previewProxy.RigData={parts=parts}
+        -- Prefer real weapon metadata (including its actual icon) for the model.
+        local info=nativeWeaponInfo(model:FindFirstChildOfClass('Tool'),model)
+        if not info then
+            for _,proxy in pairs(GameESPBridge.Proxies) do
+                if proxy.WeaponInfo and proxy.WeaponInfo.icon and proxy.WeaponInfo.icon~='' then info=proxy.WeaponInfo;break end
+            end
+        end
+        if info then previewProxy.WeaponInfo=info end
+        if not loaded_plrs[previewProxy] then create_esp(previewProxy) end
+    end
+end
+syncProfile()
+esp_table.load()
+local previewElapsed=1
+TrackConnection(RunService.RenderStepped:Connect(function(dt)
+    syncProfile()
+    previewElapsed+=dt
+    if previewElapsed>=.1 then previewElapsed=0;updatePreviewProxy() end
+    for proxy,record in pairs(loaded_plrs) do
+        local ok,err=pcall(record.render,record,dt)
+        if not ok then
+            record.Root.Visible=false
+            if record.LastError~=tostring(err) then record.LastError=tostring(err);warn('[Clarity Vec2 ESP] '..tostring(err)) end
+        else record.LastError=nil end
+    end
+end))
+window.ESP={Source='vec2',Records=loaded_plrs,Profiles=esp_table.settings,Preview=previewProxy}
+local destroyWindow=window.Destroy
+function window:Destroy()
+    if self._destroyed then return end
+    esp_table.destroy_all()
+    destroy_esp(previewProxy)
+    for _,o in ipairs(runtimeObjects) do o:Destroy() end
+    previewOverlay:Destroy()
+    destroyWindow(self)
+end
+
+
+end)()
 
 local world = visuals:Section({ Name = "world", Side = "right", Height = 492 })
 world:Toggle({ Name = "enabled", Flag = "world_enabled" })
